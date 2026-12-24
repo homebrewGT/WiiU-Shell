@@ -13,8 +13,8 @@ See [developers and credits](#developers-and-credits) for the other contributors
 
 ## Install or update
 
-Download [Aroma](https://raw.githubusercontent.com/homebrewGT/WiiU-Shell/downloads-v1.1.0/WiiU-Shell-Enhanced-1.1.0-Aroma.zip)
-or [RPX](https://raw.githubusercontent.com/homebrewGT/WiiU-Shell/downloads-v1.1.0/WiiU-Shell-Enhanced-1.1.0-RPX.zip)
+Download [Aroma](https://raw.githubusercontent.com/homebrewGT/WiiU-Shell/46788cf017c4f4c6d2159d17f2e8d55a33e73aa2/WiiU-Shell-Enhanced-1.1.0-Aroma.zip)
+or [RPX](https://raw.githubusercontent.com/homebrewGT/WiiU-Shell/46788cf017c4f4c6d2159d17f2e8d55a33e73aa2/WiiU-Shell-Enhanced-1.1.0-RPX.zip)
 for your loader. Back up your existing build and important files. Extract **one** package at
 the root of your SD card. For a manual installation, use the following paths.
 
