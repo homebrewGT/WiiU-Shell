@@ -8,8 +8,9 @@ endif
 
 TOPDIR ?= $(CURDIR)
 
-APP_NAME := WiiU-Shell
-APP_SHORTNAME := WiiU-Shell
+APP_NAME := Wii U - Shell
+APP_SHORTNAME := $(APP_NAME)
+APP_AUTHOR := Xpl0itU, rw-r-r-0644, huma_wii and OpenAI Codex
 APP_ICON := $(TOPDIR)/romfs/res/drawable/ic_fso_folder.png
 
 include $(DEVKITPRO)/wut/share/wut_rules
@@ -36,8 +37,9 @@ INCLUDES    :=	include \
 ROMFS		:=	romfs
 
 VERSION_MAJOR := 1
-VERSION_MINOR := 0
-VERSION_MICRO := 4
+VERSION_MINOR := 1
+VERSION_MICRO := 0
+APP_VERSION := $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
 
 #-------------------------------------------------------------------------------
 # options for code generation
@@ -45,7 +47,7 @@ VERSION_MICRO := 4
 CFLAGS	:=	-g -Wall -O2 -ffunction-sections $(MACHDEP)
 
 CFLAGS	+=	$(INCLUDE) -D__WIIU__ -D__WUT__ -std=c11 -Wno-format-truncation -U__STRICT_ANSI__ \
-			-DVERSION_MAJOR=$(VERSION_MAJOR) -DVERSION_MINOR=$(VERSION_MINOR) -DVERSION_MICRO=$(VERSION_MICRO)
+			-DSHELL_APP_NAME='"$(APP_NAME)"' -DSHELL_VERSION='"$(APP_VERSION)"'
 
 CXXFLAGS	:= $(CFLAGS)
 
