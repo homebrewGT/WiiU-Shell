@@ -167,7 +167,7 @@ trying Move or Delete. Host tests cannot verify GamePad input or SD timing.
 
 ## Developers and credits
 
-**Enhanced developers** are **huma_wii** and **OpenAI Codex** (AI assistant).
+**Enhanced developers** are **huma_dawii** and **OpenAI Codex** (AI assistant).
 Thank you to the original authors and contributors.
 
 | Contributor | Contribution |

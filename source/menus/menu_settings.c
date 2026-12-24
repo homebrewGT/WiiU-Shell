@@ -131,7 +131,7 @@ static void Menu_DisplayAbout(void) {
     static const char *const credits[][2] = {
         {"NX-Shell and 3DShell", "Joel16"},
         {"Wii U port", "rw-r-r-0644 and Xpl0itU"},
-        {"Enhanced developers", "huma_wii and OpenAI Codex (AI assistant)"},
+        {"Enhanced developers", "huma_dawii and OpenAI Codex (AI assistant)"},
         {"License", "GNU General Public License v3 (GPL-3.0)"},
         {"Graphics", "Preetisketch and CyanogenMod / LineageOS contributors"},
         {"Touch controls", "StevenMattera"},

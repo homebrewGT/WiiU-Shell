@@ -10,7 +10,7 @@ TOPDIR ?= $(CURDIR)
 
 APP_NAME := Wii U Shell Enhanced
 APP_SHORTNAME := $(APP_NAME)
-APP_AUTHOR := Joel16, rw-r-r-0644, Xpl0itU, huma_wii and OpenAI Codex
+APP_AUTHOR := Joel16, rw-r-r-0644, Xpl0itU, huma_dawii and OpenAI Codex
 APP_ICON := $(TOPDIR)/romfs/res/drawable/ic_fso_folder.png
 
 include $(DEVKITPRO)/wut/share/wut_rules
