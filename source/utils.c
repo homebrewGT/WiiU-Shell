@@ -12,7 +12,7 @@ char *Utils_Basename(const char *filename) {
     return p ? p + 1 : (char *) filename;
 }
 
-void Utils_GetSizeString(char *string, uint32_t size) {
+void Utils_GetSizeString(char *string, uint64_t size) {
     double double_size = (double) size;
 
     int i = 0;

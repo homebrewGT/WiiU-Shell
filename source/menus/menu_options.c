@@ -7,6 +7,7 @@
 #include "dirbrowse.h"
 #include "fs.h"
 #include "menu_options.h"
+#include "menu_scan.h"
 #include "osk.h"
 #include "progress_bar.h"
 #include "textures.h"
@@ -18,8 +19,6 @@ static bool copy_status = false, cut_status = false;
 static int delete_width = 0, delete_height = 0;
 static int delete_confirm_width = 0, delete_confirm_height = 0;
 static int delete_cancel_width = 0, delete_cancel_height = 0;
-
-static int properties_ok_width = 0, properties_ok_height = 0;
 
 static int options_cancel_width = 0, options_cancel_height = 0;
 
@@ -133,49 +132,6 @@ void Menu_DisplayDeleteDialog(void) {
     SDL_DrawText(RENDERER, Roboto, 910 - (delete_cancel_width), ((720 - (delete_height)) / 2) + 245, config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR, "NO");
 }
 
-void Menu_ControlProperties(uint32_t input, TouchInfo touchInfo) {
-    if ((input & KEY_A) || (input & KEY_B))
-        MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
-
-    if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
-        if (tapped_outside(touchInfo, 350, 85, 930, 635))
-            MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
-        // Ok Button
-        else if (tapped_inside(touchInfo, 870 - properties_ok_width, 575 - properties_ok_height, 910 + properties_ok_width, 615 + properties_ok_height))
-            MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
-    }
-}
-
-void Menu_DisplayProperties(void) {
-    // Find File
-    File *file = Dirbrowse_GetFileIndex(position);
-
-    if (!file) {
-        MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
-        return;
-    }
-
-    SDL_DrawImage(RENDERER, config_dark_theme ? properties_dialog_dark : properties_dialog, 350, 85);
-    SDL_DrawText(RENDERER, Roboto, 370, 133, config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR, "Actions");
-
-    char utils_size[16];
-    uint32_t size = file->size;
-    Utils_GetSizeString(utils_size, size);
-
-    SDL_DrawTextf(RENDERER, Roboto, 390, 183, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, "Name: %s", file->name);
-    SDL_DrawTextf(RENDERER, Roboto, 390, 233, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, "Parent: %s", cwd);
-
-    if (!file->isDir) {
-        SDL_DrawTextf(RENDERER, Roboto, 390, 283, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, "Size: %s", utils_size);
-        //SDL_DrawText(RENDERER, Roboto, 390, 333, config_dark_theme? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, "Created: ");
-        //SDL_DrawText(RENDERER, Roboto, 390, 383, config_dark_theme? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, "Modified: ");
-    }
-    properties_ok_width = FC_GetWidth(Roboto, "OK");
-    properties_ok_height = FC_GetHeight(Roboto, "OK");
-    SDL_DrawRect(RENDERER, (890 - properties_ok_width) - 20, (595 - properties_ok_height) - 20, properties_ok_width + 40, properties_ok_height + 40, config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
-    SDL_DrawText(RENDERER, Roboto, 890 - properties_ok_width, 595 - properties_ok_height, config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR, "OK");
-}
-
 static void transfer(bool move) {
     if (!copy_status && !cut_status) {
         if (!multi_select_index || strcmp(multi_select_dir, cwd)) {
@@ -227,7 +183,7 @@ void Menu_ControlOptions(uint32_t input, TouchInfo touchInfo) {
 
     if (input & KEY_A) {
         if (row == 0 && column == 0)
-            MENU_DEFAULT_STATE = MENU_STATE_PROPERTIES;
+            Menu_Properties();
         else if (row == 1 && column == 0)
             FileOptions_CreateFolder();
         else if (row == 0 && column == 1)
@@ -295,7 +251,7 @@ void Menu_ControlOptions(uint32_t input, TouchInfo touchInfo) {
         else if (touchInfo.firstTouch.py >= 188 && touchInfo.firstTouch.py <= 289) {
             // Row 0
             if (touchInfo.firstTouch.px >= 354 && touchInfo.firstTouch.px <= 638)
-                MENU_DEFAULT_STATE = MENU_STATE_PROPERTIES;
+                Menu_Properties();
             // Row 1
             else if (touchInfo.firstTouch.px >= 639 && touchInfo.firstTouch.px <= 924)
                 FileOptions_CreateFolder();

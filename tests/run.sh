@@ -5,6 +5,10 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
     -Iinclude tests/listing.c source/listing.c source/fs.c -o "$work/check"
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+    -Iinclude tests/tree_scan.c source/listing.c source/tree_scan.c -o "$work/scan"
+mkdir "$work/tree"
+(cd "$work/tree" && ../scan)
 mkdir "$work/data"
 (cd "$work/data" && ../check)
 ${CC:-cc} -std=gnu11 -g -fsanitize=address,undefined -Iinclude -Iinclude/minizip \

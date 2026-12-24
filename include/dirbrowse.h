@@ -16,3 +16,4 @@ void Dirbrowse_DisplayFiles(void);
 File *Dirbrowse_GetFileIndex(int index);
 void Dirbrowse_OpenFile(void);
 int Dirbrowse_Navigate(bool parent);
+bool Dirbrowse_Reveal(const char *path);

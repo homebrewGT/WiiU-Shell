@@ -64,3 +64,37 @@ void SDL_DrawImageScale(SDL_Renderer *renderer, SDL_Texture *texture, int x, int
     position.h = h;
     SDL_RenderCopy(renderer, texture, NULL, &position);
 }
+
+// Keep the right end of paths visible and never split a UTF-8 codepoint.
+static void shorten(char label[520], const char *text, int length, int keep, bool keepEnd) {
+    if (keepEnd) {
+        const char *suffix = text + length - keep;
+        while ((*suffix & 0xc0) == 0x80)
+            ++suffix;
+        snprintf(label, 520, "...%s", suffix);
+    } else {
+        while (keep && (text[keep] & 0xc0) == 0x80)
+            --keep;
+        snprintf(label, 520, "%.*s...", keep, text);
+    }
+}
+
+void SDL_DrawLabel(FC_Font *font, int x, int y, int width, SDL_Color colour, const char *text, bool keepEnd) {
+    if (FC_GetWidth(font, "%s", text) <= width) {
+        SDL_DrawText(RENDERER, font, x, y, colour, text);
+        return;
+    }
+    char label[520];
+    int length = strlen(text);
+    int low = 0, high = SDL_min(length, 512);
+    while (low < high) {
+        int mid = (low + high + 1) / 2;
+        shorten(label, text, length, mid, keepEnd);
+        if (FC_GetWidth(font, "%s", label) <= width)
+            low = mid;
+        else
+            high = mid - 1;
+    }
+    shorten(label, text, length, low, keepEnd);
+    SDL_DrawText(RENDERER, font, x, y, colour, label);
+}

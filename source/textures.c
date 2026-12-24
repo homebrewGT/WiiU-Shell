@@ -5,7 +5,7 @@
 SDL_Texture *icon_app, *icon_archive, *icon_audio, *icon_dir, *icon_file, *icon_image, *icon_text, *icon_dir_dark,
         *icon_check, *icon_uncheck, *icon_check_dark, *icon_uncheck_dark, *icon_radio_off, *icon_radio_on,
         *icon_radio_dark_off, *icon_radio_dark_on, *icon_toggle_on, *icon_toggle_dark_on, *icon_toggle_off,
-        *dialog, *options_dialog, *properties_dialog, *dialog_dark, *options_dialog_dark, *properties_dialog_dark,
+        *dialog, *options_dialog, *dialog_dark, *options_dialog_dark,
         *bg_header, *icon_settings, *icon_sd, *icon_settings_dark, *icon_sd_dark,
         *default_artwork, *default_artwork_blur, *btn_play, *btn_pause, *btn_rewind, *btn_forward,
         *btn_repeat, *btn_shuffle, *btn_repeat_overlay, *btn_shuffle_overlay, *icon_lock,
@@ -29,10 +29,8 @@ void Textures_Load(void) {
     SDL_LoadImage(RENDERER, &icon_uncheck_dark, "romfs:/res/drawable/btn_material_light_check_off_normal_dark.png");
     SDL_LoadImage(RENDERER, &dialog, "romfs:/res/drawable/ic_material_dialog.png");
     SDL_LoadImage(RENDERER, &options_dialog, "romfs:/res/drawable/ic_material_options_dialog.png");
-    SDL_LoadImage(RENDERER, &properties_dialog, "romfs:/res/drawable/ic_material_properties_dialog.png");
     SDL_LoadImage(RENDERER, &dialog_dark, "romfs:/res/drawable/ic_material_dialog_dark.png");
     SDL_LoadImage(RENDERER, &options_dialog_dark, "romfs:/res/drawable/ic_material_options_dialog_dark.png");
-    SDL_LoadImage(RENDERER, &properties_dialog_dark, "romfs:/res/drawable/ic_material_properties_dialog_dark.png");
     SDL_LoadImage(RENDERER, &bg_header, "romfs:/res/drawable/bg_header.png");
     SDL_LoadImage(RENDERER, &icon_settings, "romfs:/res/drawable/ic_material_light_settings.png");
     SDL_LoadImage(RENDERER, &icon_sd, "romfs:/res/drawable/ic_material_light_sdcard.png");
@@ -109,10 +107,8 @@ void Textures_Free(void) {
     SDL_DestroyTexture(icon_sd);
     SDL_DestroyTexture(icon_settings);
     SDL_DestroyTexture(bg_header);
-    SDL_DestroyTexture(properties_dialog_dark);
     SDL_DestroyTexture(options_dialog_dark);
     SDL_DestroyTexture(dialog_dark);
-    SDL_DestroyTexture(properties_dialog);
     SDL_DestroyTexture(options_dialog);
     SDL_DestroyTexture(dialog);
     SDL_DestroyTexture(icon_uncheck_dark);

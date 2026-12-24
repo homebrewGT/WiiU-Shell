@@ -39,14 +39,14 @@ static bool scanProgress(int count) {
     return true;
 }
 
-static bool readDirectory(const char *path, bool cancellable) {
+static bool readDirectory(Listing *out, const char *path, bool cancellable) {
     lastUpdate = lastPoll = SDL_GetTicks();
     canCancel = cancellable;
-    return Listing_Read(&listing, path, strcmp(path, ROOT_PATH) != 0, config_sort_by, scanProgress);
+    return Listing_Read(out, path, strcmp(path, ROOT_PATH) != 0, config_sort_by, scanProgress);
 }
 
 void Dirbrowse_PopulateFiles(bool clear) {
-    if (!readDirectory(cwd, false)) {
+    if (!readDirectory(&listing, cwd, false)) {
         // A failed refresh after a file operation must not leave stale targets.
         free(listing.items);
         listing = (Listing){0};
@@ -88,8 +88,11 @@ static SDL_Texture *fileIcon(const File *file) {
 void Dirbrowse_DisplayFiles(void) {
     SDL_DrawImage(RENDERER, icon_nav_drawer, 20, 58);
     SDL_DrawImage(RENDERER, icon_actions, 1196, 58);
-    int titleHeight = FC_GetHeight(Roboto_large, "%s", cwd);
-    SDL_DrawText(RENDERER, Roboto_large, 170, 40 + (100 - titleHeight) / 2, WHITE, cwd);
+    SDL_DrawLabel(Roboto_large, 110, 90 - FC_GetLineHeight(Roboto_large) / 2, 855, WHITE, cwd, true);
+    thickLineRGBA(RENDERER, 1028, 98, 1043, 113, 6, 255, 255, 255, 255);
+    for (int r = 15; r <= 18; ++r)
+        circleRGBA(RENDERER, 1016, 85, r, 255, 255, 255, 255);
+    SDL_DrawText(RENDERER, Roboto, 1055, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "Search");
 
     int first = position < FILES_PER_PAGE ? 0 : position + 1 - FILES_PER_PAGE;
     for (int i = first; i < listing.count && i < first + FILES_PER_PAGE; ++i) {
@@ -155,9 +158,40 @@ int Dirbrowse_Navigate(bool parent) {
         strcat(target, "/");
     }
 
-    if (!readDirectory(target, true))
+    if (!readDirectory(&listing, target, true))
         return -1;
     strcpy(cwd, target);
     position = 0;
     return 0;
+}
+
+// Select a result without executing it. Commit the directory change only
+// after the selected item has been found, just like ordinary navigation.
+bool Dirbrowse_Reveal(const char *path) {
+    const char *slash = strrchr(path, '/');
+    if (!slash || !slash[1] || strlen(path) >= sizeof(cwd))
+        return false;
+    char parent[sizeof(cwd)];
+    size_t length = slash - path + 1;
+    memcpy(parent, path, length);
+    parent[length] = 0;
+
+    Listing next = {0};
+    bool change = strcmp(parent, cwd) != 0;
+    if (change && !readDirectory(&next, parent, true))
+        return false;
+    Listing *target = change ? &next : &listing;
+    for (int i = 0; i < target->count; ++i) {
+        if (!strcmp(target->items[i].name, slash + 1)) {
+            if (change) {
+                free(listing.items);
+                listing = next;
+                strcpy(cwd, parent);
+            }
+            position = i;
+            return true;
+        }
+    }
+    free(next.items);
+    return false;
 }

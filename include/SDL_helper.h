@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 
 #include "SDL_FontCache.h"
 #include <SDL2/SDL.h>
@@ -32,3 +33,4 @@ void SDL_LoadImage(SDL_Renderer *renderer, SDL_Texture **texture, char *path);
 void SDL_LoadImageBuf(SDL_Renderer *renderer, SDL_Texture **texture, void *mem, int size);
 void SDL_DrawImage(SDL_Renderer *renderer, SDL_Texture *texture, int x, int y);
 void SDL_DrawImageScale(SDL_Renderer *renderer, SDL_Texture *texture, int x, int y, int w, int h);
+void SDL_DrawLabel(FC_Font *font, int x, int y, int width, SDL_Color colour, const char *text, bool keepEnd);

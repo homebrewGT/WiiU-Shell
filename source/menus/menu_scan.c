@@ -1,0 +1,289 @@
+#include <inttypes.h>
+#include <sys/stat.h>
+#include <time.h>
+
+#include "SDL_helper.h"
+#include "common.h"
+#include "config.h"
+#include "dirbrowse.h"
+#include "menu_scan.h"
+#include "osk.h"
+#include "state.h"
+#include "status_bar.h"
+#include "textures.h"
+#include "touch_helper.h"
+#include "tree_scan.h"
+#include "utils.h"
+
+#define ROWS 7
+#define ROW_H 72
+#define FOOTER_Y (140 + ROWS * ROW_H)
+
+static SDL_Color primary(void) { return config_dark_theme ? WHITE : BLACK; }
+static SDL_Color secondary(void) { return config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT; }
+static SDL_Color highlight(void) { return config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT; }
+static SDL_Color accent(void) { return config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR; }
+
+static void header(const char *title, const char *action) {
+    SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
+    SDL_DrawRect(RENDERER, 0, 0, 1280, 40, config_dark_theme ? STATUS_BAR_DARK : STATUS_BAR_LIGHT);
+    SDL_DrawRect(RENDERER, 0, 40, 1280, 100, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);
+    StatusBar_DisplayTime();
+    SDL_DrawImage(RENDERER, icon_back, 40, 66);
+    SDL_DrawLabel(Roboto_large, 120, 70, 890, WHITE, title, false);
+    SDL_DrawText(RENDERER, Roboto, 1050, 74, WHITE, action);
+    SDL_DrawRect(RENDERER, 0, FOOTER_Y, 1280, 720 - FOOTER_Y, highlight());
+}
+
+static bool tapped(TouchInfo touch, int left, int top, int right, int bottom) {
+    return touch.state == TouchEnded && touch.tapType != TapNone &&
+           tapped_inside(touch, left, top, right, bottom);
+}
+
+// Limit work between input polls and throttle progress redraws. No worker
+// thread owns the directory, so leaving either view closes it immediately.
+static bool updateScan(TreeScan *scan, Uint32 lastDraw) {
+    Uint32 start = SDL_GetTicks();
+    if (!scan->running)
+        return start - lastDraw >= 1000;
+    do {
+        Tree_Step(scan);
+    } while (scan->running && SDL_GetTicks() - start < 8);
+    return !scan->running || SDL_GetTicks() - lastDraw >= 100;
+}
+
+static void drawSearch(const TreeScan *scan, int index, const char *query, bool failed) {
+    char title[300];
+    snprintf(title, sizeof(title), "Search   %s", query);
+    header(title, "+   Edit search");
+    int first = index / ROWS * ROWS;
+    if (!scan->count) {
+        const char *message = scan->running ? "Searching folders..." :
+                              scan->skipped ? "No matches in the items read" : "No matching files or folders";
+        SDL_DrawText(RENDERER, Roboto, 48, 188, primary(), message);
+        SDL_DrawLabel(Roboto_small, 48, 240, 1160, secondary(), cwd, true);
+    }
+    for (int i = first; i < first + ROWS && i < scan->count; ++i) {
+        const SearchHit *hit = &scan->hits[i];
+        int y = 140 + (i - first) * ROW_H;
+        if (i == index)
+            SDL_DrawRect(RENDERER, 0, y, 1280, ROW_H, highlight());
+        SDL_Texture *icon = hit->isDir ? (config_dark_theme ? icon_dir_dark : icon_dir) : icon_file;
+        SDL_DrawImageScale(RENDERER, icon, 30, y + 7, 58, 58);
+        const char *name = strrchr(hit->path, '/') + 1;
+        char parent[512];
+        size_t length = name - hit->path;
+        memcpy(parent, hit->path, length);
+        parent[length] = 0;
+        SDL_DrawLabel(Roboto, 106, y + 4, 1140, primary(), name, false);
+        SDL_DrawLabel(Roboto_small, 106, y + 39, 1140, secondary(), parent, true);
+    }
+    char progress[48];
+    snprintf(progress, sizeof(progress), "Searched %u items", scan->files + scan->folders);
+    const char *status = failed ? "Could not open folder" :
+                         scan->limited ? "Limit reached. Refine search" :
+                         scan->running ? progress : scan->skipped ? "Partial results" : "Results";
+    SDL_DrawTextf(RENDERER, Roboto_small, 30, 669, primary(), "%s   %d / %d", status,
+                  scan->count ? index + 1 : 0, scan->count);
+    SDL_DrawText(RENDERER, Roboto_small, 560, 669, primary(), "A   Show in folder       B   Back");
+    SDL_DrawText(RENDERER, Roboto, 1000, 666, accent(), "<  Prev");
+    SDL_DrawText(RENDERER, Roboto, 1154, 666, accent(), "Next  >");
+    SDL_RenderPresent(RENDERER);
+}
+
+void Menu_Search(void) {
+    char query[256];
+    if (!OSK_Display("Search files and folders", "", query))
+        return;
+    TreeScan scan;
+    Tree_Start(&scan, cwd, query);
+    TouchInfo touch = {0};
+    Uint32 lastDraw = 0, repeat = 0;
+    int index = 0;
+    bool redraw = true, failed = false;
+    while (AppRunning()) {
+        Input_Update();
+        Touch_Process(&touch);
+        uint32_t input = Input_KeysDown();
+        if ((input & KEY_B) || tapped(touch, 0, 40, 114, 139))
+            break;
+        if ((input & KEY_PLUS) || tapped(touch, 1020, 40, 1280, 139)) {
+            char edited[256];
+            if (OSK_Display("Search files and folders", query, edited) && strcmp(edited, query)) {
+                Tree_Free(&scan);
+                strcpy(query, edited);
+                Tree_Start(&scan, cwd, query);
+                index = 0;
+                failed = false;
+            }
+            Touch_Init(&touch);
+            redraw = true;
+            continue;
+        }
+        Uint32 now = SDL_GetTicks();
+        if (input & (KEY_UP | KEY_DOWN))
+            repeat = now + 320;
+        else if ((Input_KeysHeld() & (KEY_UP | KEY_DOWN)) && SDL_TICKS_PASSED(now, repeat)) {
+            input |= Input_KeysHeld() & (KEY_UP | KEY_DOWN);
+            repeat = now + 75;
+        }
+        if (scan.count) {
+            int old = index;
+            if (input & KEY_UP)
+                --index;
+            else if (input & KEY_DOWN)
+                ++index;
+            else if ((input & (KEY_LEFT | KEY_L)) || tapped(touch, 960, FOOTER_Y, 1119, 720))
+                index -= ROWS;
+            else if ((input & (KEY_RIGHT | KEY_R)) || tapped(touch, 1120, FOOTER_Y, 1280, 720))
+                index += ROWS;
+            index = SDL_clamp(index, 0, scan.count - 1);
+
+            bool reveal = (input & KEY_A) != 0;
+            if (tapped(touch, 0, 140, 1280, FOOTER_Y - 1)) {
+                int row = index / ROWS * ROWS + (touch.firstTouch.py - 140) / ROW_H;
+                if (row < scan.count) {
+                    index = row;
+                    reveal = true;
+                }
+            }
+            if (old != index) {
+                redraw = true;
+                failed = false;
+            }
+            if (reveal) {
+                if (Dirbrowse_Reveal(scan.hits[index].path))
+                    break;
+                failed = true;
+                redraw = true;
+            }
+        }
+        if (updateScan(&scan, lastDraw) || redraw) {
+            drawSearch(&scan, index, query, failed);
+            redraw = false;
+            lastDraw = SDL_GetTicks();
+        } else if (!scan.running)
+            SDL_Delay(5);
+    }
+    Tree_Free(&scan);
+}
+
+static void formatTime(char out[32], time_t timestamp) {
+    // WUT translates a missing filesystem timestamp to the FAT epoch.
+    struct tm *date = timestamp > 315532800 ? localtime(&timestamp) : NULL;
+    if (!date || !strftime(out, 32, "%Y-%m-%d   %H:%M:%S", date))
+        strcpy(out, "Unavailable");
+}
+
+static void field(int row, const char *label, const char *value) {
+    int y = 166 + row * 61;
+    SDL_DrawText(RENDERER, Roboto, 52, y, secondary(), label);
+    SDL_DrawLabel(Roboto, 292, y, 936, primary(), value, row == 1);
+}
+
+static void drawPath(const char *path) {
+    // The entire 511-byte path fits in the view even with wide glyphs.
+    int y = 175;
+    while (*path) {
+        char line[41];
+        size_t len = SDL_utf8strlcpy(line, path, sizeof(line));
+        if (!len)
+            break;
+        SDL_DrawText(RENDERER, Roboto_small, 52, y, primary(), line);
+        path += len;
+        y += 33;
+    }
+}
+
+void Menu_Properties(void) {
+    File *file = Dirbrowse_GetFileIndex(position);
+    if (!file)
+        return;
+    char path[512], parent[512];
+    strcpy(parent, cwd);
+    const char *name = file->name;
+    bool fits = true;
+    if (!strcmp(name, "..")) {
+        // Resolve the parent shortcut before inspecting it.
+        strcpy(path, cwd);
+        path[strlen(path) - 1] = 0;
+        *strrchr(path, '/') = 0;
+        if (strlen(path) + 1 == strlen(ROOT_PATH)) {
+            name = "SD card";
+            strcpy(parent, "Volume root");
+        } else {
+            name = strrchr(path, '/') + 1;
+            parent[name - path] = 0;
+        }
+    } else
+        fits = Listing_MakePath(path, cwd, name);
+    struct stat info;
+    bool known = fits && stat(path, &info) == 0;
+    char created[32], modified[32];
+    // On Wii U, WUT maps the volume's creation time into st_ctime.
+    formatTime(created, known ? info.st_ctime : 0);
+    formatTime(modified, known ? info.st_mtime : 0);
+
+    TreeScan scan = {0};
+    if (file->isDir && fits)
+        Tree_Start(&scan, path, NULL);
+    else if (file->isDir)
+        scan.skipped = 1;
+    else
+        scan.bytes = known ? (uint32_t)info.st_size : file->size;
+
+    TouchInfo touch = {0};
+    bool redraw = true, fullPath = false;
+    Uint32 lastDraw = 0;
+    while (AppRunning()) {
+        Input_Update();
+        Touch_Process(&touch);
+        uint32_t input = Input_KeysDown();
+        if ((input & (KEY_A | KEY_B)) || tapped(touch, 0, 40, 114, 139) ||
+            tapped(touch, 1020, FOOTER_Y, 1280, 720))
+            break;
+        if ((input & KEY_X) || tapped(touch, 1020, 40, 1280, 139)) {
+            fullPath = !fullPath;
+            redraw = true;
+        }
+        if (!updateScan(&scan, lastDraw) && !redraw) {
+            if (!scan.running)
+                SDL_Delay(5);
+            continue;
+        }
+        header(file->isDir ? "Folder properties" : "File properties", fullPath ? "X   Details" : "X   Full path");
+        if (fullPath)
+            drawPath(fits ? path : "Path exceeds the browser limit");
+        else {
+            char size[32], total[96], counts[96], mode[64];
+            Utils_GetSizeString(size, scan.bytes);
+            snprintf(total, sizeof(total), "%s   (%" PRIu64 " bytes)%s", size, scan.bytes,
+                     scan.running ? "   counting..." : scan.skipped ? "   partial" : "");
+            snprintf(counts, sizeof(counts), "%u files, %u subfolders", scan.files, scan.folders);
+            if (known)
+                snprintf(mode, sizeof(mode), "%s   (%03o)", (info.st_mode & 0222) ? "Writable" : "Read only",
+                         (unsigned)info.st_mode & 0777);
+            else
+                strcpy(mode, "Unavailable");
+            field(0, "Name", name);
+            field(1, "Parent", parent);
+            field(2, "Type", file->isDir ? "Folder" : "File");
+            field(3, "Size", total);
+            if (file->isDir)
+                field(4, "Contains", counts);
+            field(file->isDir ? 5 : 4, "Created", created);
+            field(file->isDir ? 6 : 5, "Modified", modified);
+            field(file->isDir ? 7 : 6, "Permissions", mode);
+        }
+        if (scan.skipped)
+            SDL_DrawTextf(RENDERER, Roboto_small, 52, 669, primary(), "Partial count   %u skipped", scan.skipped);
+        else if (file->isDir)
+            SDL_DrawText(RENDERER, Roboto_small, 52, 669, primary(),
+                         scan.running ? "Counting files and folders...   B to cancel" : "Includes all subfolders");
+        SDL_DrawText(RENDERER, Roboto, 1100, 666, accent(), scan.running ? "Cancel" : "Close");
+        SDL_RenderPresent(RENDERER);
+        lastDraw = SDL_GetTicks();
+        redraw = false;
+    }
+    Tree_Free(&scan);
+}

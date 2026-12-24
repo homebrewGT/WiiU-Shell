@@ -9,6 +9,7 @@
 #include "menu_main.h"
 #include "menu_options.h"
 #include "menu_settings.h"
+#include "menu_scan.h"
 #include "state.h"
 #include "status_bar.h"
 #include "textures.h"
@@ -71,6 +72,11 @@ static void Menu_HandleMultiSelect(void) {
 }
 
 static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
+    if ((input & KEY_PLUS) || (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
+                              tapped_inside(touchInfo, 980, 40, 1179, 139))) {
+        Menu_Search();
+        return;
+    }
     if (input & KEY_MINUS) {
         menubar_x = -400;
         MENU_DEFAULT_STATE = MENU_STATE_MENUBAR;
@@ -164,7 +170,6 @@ void Menu_Main(void) {
             switch (MENU_DEFAULT_STATE) {
                 case MENU_STATE_HOME: Menu_ControlHome(input, touchInfo); break;
                 case MENU_STATE_OPTIONS: Menu_ControlOptions(input, touchInfo); break;
-                case MENU_STATE_PROPERTIES: Menu_ControlProperties(input, touchInfo); break;
                 case MENU_STATE_DELETE_DIALOG: Menu_ControlDeleteDialog(input, touchInfo); break;
                 case MENU_STATE_MENUBAR: Menu_ControlMenuBar(input, touchInfo); break;
             }
@@ -195,7 +200,6 @@ void Menu_Main(void) {
         Dirbrowse_DisplayFiles();
         switch (MENU_DEFAULT_STATE) {
             case MENU_STATE_OPTIONS: Menu_DisplayOptions(); break;
-            case MENU_STATE_PROPERTIES: Menu_DisplayProperties(); break;
             case MENU_STATE_DELETE_DIALOG: Menu_DisplayDeleteDialog(); break;
             case MENU_STATE_MENUBAR: Menu_DisplayMenuBar(); break;
         }
