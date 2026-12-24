@@ -1,15 +1,21 @@
-# Wii U - Shell
+# Wii U Shell Enhanced
 
-**Version 1.1.0** · [GNU GPL v3](LICENSE)
+**Version 1.1.0** · [Download the release](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
-Wii U - Shell is a GamePad file manager for the Wii U SD card. Browse folders,
-search by name, manage files, view images, play audio and read text. This
-community build is based on [Xpl0itU/WiiU-Shell](https://github.com/Xpl0itU/WiiU-Shell/tree/ead53a866c2064575a769b688affc0bb34f2209a),
-a Wii U port of joel16’s NX-Shell.
+Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
+Use the GamePad to browse your SD card, search folders, copy or move files
+and read text.
+
+This unofficial edition builds on **Joel16**’s [NX-Shell](https://github.com/joel16/NX-Shell),
+the Wii U port by **rw-r-r-0644**, and **Xpl0itU**’s
+[WiiU-Shell](https://github.com/Xpl0itU/WiiU-Shell/tree/ead53a866c2064575a769b688affc0bb34f2209a).
+See [developers and credits](#developers-and-credits) for the other contributors.
 
 ## Install or update
 
-Back up your existing build and important files. Extract **one** package at
+Download [Aroma](https://github.com/homebrewGT/WiiU-Shell/releases/download/v1.1.0/WiiU-Shell-Enhanced-1.1.0-Aroma.zip)
+or [RPX](https://github.com/homebrewGT/WiiU-Shell/releases/download/v1.1.0/WiiU-Shell-Enhanced-1.1.0-RPX.zip)
+for your loader. Back up your existing build and important files. Extract **one** package at
 the root of your SD card. For a manual installation, use the following paths.
 
 | Loader | Files in `sd:/wiiu/apps/WiiU-Shell/` |
@@ -17,7 +23,7 @@ the root of your SD card. For a manual installation, use the following paths.
 | Aroma | `WiiU-Shell.wuhb` |
 | RPX-compatible Homebrew Launcher | `WiiU-Shell.rpx`, `icon.png` and `meta.xml` |
 
-Both formats embed their resources. The display name is **Wii U - Shell**.
+Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
@@ -161,14 +167,14 @@ trying Move or Delete. Host tests cannot verify GamePad input or SD timing.
 
 ## Developers and credits
 
-**Developers for this build** are **huma_wii** and **OpenAI Codex** (AI assistant).
+**Enhanced developers** are **huma_wii** and **OpenAI Codex** (AI assistant).
 Thank you to the original authors and contributors.
 
 | Contributor | Contribution |
 | --- | --- |
-| Xpl0itU | Wii U project and upstream repository |
+| Xpl0itU | Aroma compatibility, build fixes and upstream repository |
 | rw-r-r-0644 | Wii U port |
-| joel16 | NX-Shell and 3DShell |
+| Joel16 | NX-Shell and 3DShell |
 | Preetisketch and CyanogenMod / LineageOS contributors | Graphics and banner assets |
 | StevenMattera | Touch controls |
 | rock88 | Earlier MuPDF and e-book reader work |
@@ -177,5 +183,5 @@ Thank you to the original authors and contributors.
 
 ## License
 
-Wii U - Shell is distributed under the [GNU General Public License, version 3](LICENSE)
+Wii U Shell Enhanced is distributed under the [GNU General Public License, version 3](LICENSE)
 (GPL-3.0). Third-party components retain their own license notices.

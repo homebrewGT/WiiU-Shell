@@ -129,10 +129,10 @@ static void Menu_DisplaySortSettings(void) {
 
 static void Menu_DisplayAbout(void) {
     static const char *const credits[][2] = {
-        {"Developers", "huma_wii and OpenAI Codex (AI assistant)"},
+        {"NX-Shell and 3DShell", "Joel16"},
+        {"Wii U port", "rw-r-r-0644 and Xpl0itU"},
+        {"Enhanced developers", "huma_wii and OpenAI Codex (AI assistant)"},
         {"License", "GNU General Public License v3 (GPL-3.0)"},
-        {"Wii U project", "Xpl0itU and rw-r-r-0644"},
-        {"NX-Shell and 3DShell", "joel16"},
         {"Graphics", "Preetisketch and CyanogenMod / LineageOS contributors"},
         {"Touch controls", "StevenMattera"},
         {"E-book reader", "rock88"},
@@ -149,9 +149,10 @@ static void Menu_DisplayAbout(void) {
         StatusBar_DisplayTime();
         SDL_DrawImage(RENDERER, icon_back, 40, 66);
         SDL_DrawText(RENDERER, Roboto_large, 128, 90 - FC_GetLineHeight(Roboto_large) / 2, WHITE, "About");
-        SDL_DrawText(RENDERER, Roboto_large, 48, 164, accent, SHELL_APP_NAME "   v" SHELL_VERSION);
+        SDL_DrawText(RENDERER, Roboto_large, 48, 153, ink, SHELL_APP_NAME);
+        SDL_DrawText(RENDERER, Roboto, 48, 196, accent, "Version " SHELL_VERSION);
         for (size_t i = 0; i < SDL_arraysize(credits); ++i) {
-            int y = 241 + i * 52 - FC_GetLineHeight(Roboto_small) / 2;
+            int y = 262 + i * 49 - FC_GetLineHeight(Roboto_small) / 2;
             SDL_DrawLabel(Roboto_small, 48, y, 294, accent, credits[i][0], false);
             SDL_DrawLabel(Roboto_small, 362, y, 870, ink, credits[i][1], false);
         }
