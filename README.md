@@ -1,34 +1,181 @@
-# WiiU-Shell
+# Wii U - Shell
 
-Work in progress port of NX-Shell by joel16 (Multi purpose file manager) to the Nintendo WiiU.
+**Version 1.1.0** · [GNU GPL v3](LICENSE)
 
-# Features:
+Wii U - Shell is a GamePad file manager for the Wii U SD card. Browse folders,
+search by name, manage files, view images, play audio and read text. This
+community build is based on [Xpl0itU/WiiU-Shell](https://github.com/Xpl0itU/WiiU-Shell/tree/ead53a866c2064575a769b688affc0bb34f2209a),
+a Wii U port of joel16’s NX-Shell.
 
-- Delete files and folders.
-- Copy/Move files and folders.
-- Rename files and folders.
-- Create folders.
-- Displays file size. (files only ATM)
-- Image viewer (PNG/JPG/GIF/BMP)
-- Extract .ZIP files.
-- Sorting options (Sort by name, date, size).
-- Dark theme toggle.
-- Audio playback. (Following formats are supported: OGG, WAV and MOD)
-- Touch screen.
+## Install or update
 
-# Build instructions
+Back up your existing build and important files. Extract **one** package at
+the root of your SD card. For a manual installation, use the following paths.
 
-```bash
-git clone --recursive https://github.com/rw-r-r-0644/WiiU-Shell.git
-cd WiiU-Shell/
-make
+| Loader | Files in `sd:/wiiu/apps/WiiU-Shell/` |
+| --- | --- |
+| Aroma | `WiiU-Shell.wuhb` |
+| RPX-compatible Homebrew Launcher | `WiiU-Shell.rpx`, `icon.png` and `meta.xml` |
+
+Both formats embed their resources. The display name is **Wii U - Shell**.
+The executable names and data directory stay unchanged, so you can keep
+`sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
+About** to check the version, developers and license.
+
+## What changed in 1.1.0
+
+| Area | Changes |
+| --- | --- |
+| Browsing | Read each Wii U directory entry’s metadata during enumeration. Reuse the listing for sorting, selection and media navigation. Slow reads show progress and support cancellation. |
+| Startup and input | Draw the first screen immediately, repeat held scrolling, poll input while idle and avoid redrawing unchanged screens every frame. Load player graphics on demand. |
+| Keyboard | Search, Rename and New folder use the native Wii U software keyboard with UTF-8 input and cancellation. |
+| Search and Properties | Search recursively, reveal results in context, count files and folders, and show 64-bit totals, dates, permissions and full paths. |
+| File operations | Keep the clipboard across folder changes. Run transfers on a worker thread, report progress and errors, retry unfinished items and verify fallback moves before removing originals. |
+| Layout | Fit labels to measured text widths, wrap names and paths, and reserve room for file sizes and header buttons. |
+| Text and media | Read large text files on demand, follow the current sort order in the gallery and player, and reuse the browser’s file list. |
+| ZIP archives | Extract in chunks, validate entry paths and keep the browser’s working directory unchanged. |
+| Preferences and exit | Validate saved settings, restore the last available folder and add an Exit action for Aroma and Homebrew Launcher. |
+| Build and testing | Produce WUHB and RPX from the same build, include launcher metadata and provide Linux regression tests for browsing, transfers, layout, reading and ZIP extraction. |
+
+## GamePad controls
+
+| Action | Controls |
+| --- | --- |
+| Open an item | **A** or tap its name |
+| Go up a folder or cancel a scan | **B** |
+| Scroll or jump to the first or last entry | Hold **Up / Down** or drag to scroll. Press **Left / Right** to jump. |
+| Mark items | **Y** or tap a checkbox, up to 256 items in one directory |
+| File actions | **X**, tap the actions icon, or long-press an item |
+| Find files and folders | **+** or tap **Search** |
+| Paste a pending copy or move | **R** or tap **Paste here** |
+| Open the sidebar | **Minus** or tap the top-left menu |
+| Exit | **Minus → Down → A** or tap **Exit** in the sidebar |
+
+**Settings** offers dark mode, name sorting in either direction, and size
+sorting with the largest or smallest files first. Folders stay ahead of files.
+The app calculates folder totals only when requested in Properties. A normal
+exit saves the last folder and returns to the Wii U Menu on Aroma or to
+Homebrew Launcher when launched there.
+
+## Search, properties and actions
+
+- **A** opens an item. **B** goes up or cancels a folder change while it scans.
+  A count appears for scans taking over 100 ms. Cancellation is checked between
+  reads, so a stalled SD read must return first.
+- Tap **Search** or press **+** to look for part of a file or folder name in
+  the current folder and all subfolders. Start at the SD root to search the
+  whole card. ASCII case is ignored. Select a match with **A** or a tap to
+  highlight it in its folder. Use left/right or the arrows for pages, **+**
+  to edit the query and **B** to leave. Refine broad searches after 4,096 hits.
+- **X → Properties** shows the name, parent, type, size in bytes, creation
+  and modification dates and permissions when available. Folder totals include
+  all nested files and subfolders. An incomplete scan is marked partial. Press
+  **X** again for the full path or **B** to exit and stop counting. Long names
+  and parent paths wrap within their rows. Use the full path view for text
+  shortened with an ellipsis.
+- **X** opens Actions. Rename and New Folder use the Wii U software keyboard.
+  Use a single filename of up to 255 UTF-8 bytes. The complete path must fit
+  the app's 512-byte path buffer, including room for a slash and terminator.
+  **Delete** asks for confirmation and permanently removes the selected items
+  and their contents. There is no recycle bin.
+
+## Reading text
+
+Tap a `.txt`, `.cfg` or `.lua` file or select it and press **A**. The viewer
+opens it read-only and loads text as you scroll. It supports ASCII and UTF-8
+with or without a byte order mark, tabs and Windows, Unix or classic Mac
+line endings. Invalid UTF-8 bytes appear as question marks. Available glyphs
+depend on the Wii U system font.
+
+- Drag or hold **Up / Down** to scroll one line at a time.
+- Tap **Prev / Next**, press **Left / Right**, or use **L / R** to page.
+- Press **B** or tap the back arrow to return to the same file in the browser.
+
+## Copy and move
+
+1. Highlight the actual file or folder in its parent directory. The **Parent folder**
+   shortcut is for navigation. For multiple items in one directory, mark them with **Y**.
+2. Press **X** and choose **Copy** or **Move**. The header shows the pending item
+   or count. Navigate with **A** and **B** to open the destination. Closing Actions,
+   selecting another item, searching or creating a folder keeps the clipboard.
+3. Press **R** or tap **Paste here**. Actions also offers **Paste here** and
+   **Clear clipboard**. A new Copy or Move replaces the clipboard.
+   A successful paste clears it. If a batch stops, only unfinished items stay queued.
+
+Use a different destination outside the source tree. Existing names block paste
+to prevent overwrites and folder merges. If a transfer stops, inspect the destination
+for a partial folder before retrying. Choose an empty destination for a fresh attempt.
+
+A transfer normally uses one worker thread for SD access while the main thread
+handles progress and GamePad input. If the thread cannot start, the transfer runs
+on the main thread. Press **B** to request cancellation during copy or verification.
+A pending SD operation may have to finish first. The browser resumes when the
+transfer ends. Search and Properties scan in small batches on the main thread.
+
+Move first tries a filesystem rename. If the filesystem rejects a folder rename
+and allows a fallback, the app copies the entire folder and compares file contents
+byte for byte before removing originals. This needs enough space for a second copy.
+The final removal step cannot be canceled. If removal fails, some originals may
+remain alongside the verified destination. Keep backups and avoid modifying
+the same files from other apps during a transfer.
+
+## Images, audio and archives
+
+- **Images** include PNG, JPG, GIF and BMP. Use **Left / Right**, **L / R** or
+  tap the screen edges to change images. Hold **Up / Down** to zoom. **B** returns.
+- **Audio** includes OGG, WAV and MOD. Press **A** to pause or resume, **X**
+  for shuffle, **Y** for repeat, **L / R** to change tracks and **B** to leave.
+  Playback depends on the codecs available in SDL_mixer.
+- **ZIP** files extract immediately into the current folder when opened.
+  Absolute paths, parent traversal and invalid entry names are rejected.
+  **Extraction can replace existing files with matching names.** Put the ZIP
+  in a new, empty folder before opening it. Interrupted extraction may leave
+  partial output.
+
+## Build from source
+
+The Dockerfile pins devkitPro with Wii U SDL 2.32.10 and libromfs-wiiu. Older
+SDL packages may lack the GamePad keyboard API. From the source directory run
+
+```sh
+docker build -t wiiu-shell-builder .
+docker run --rm -v "$PWD:/project" wiiu-shell-builder make -j4
 ```
 
-# Credits:
-- **rw-r-r-0644** for the wiiu porting.
-- **joel16** for the original NX-Shell and 3DShell.
-- **Preetisketch** for some of the assets used as well as the banner.
-- **StevenMattera** for the implementing the foundation of all touch-screen code.
-- **rock88** for integrating mupdf, allowing WiiU-Shell to read pdfs and other epubs.
-- **FlameKat53** for making the icon.png
-- **GaryOderNichts** for bug fixes and RPX compilation help
+With the same toolchain and libromfs-wiiu already installed, run `make -j4`.
+It produces both RPX and WUHB files. Run `tests/run.sh` on Linux with a C compiler,
+AddressSanitizer, UndefinedBehaviorSanitizer, zlib development headers and Python 3.
+With SDL2 development headers and pkg-config, the suite also runs the worker
+and cancellation tests. You can specify host SDL2 flags in `TEST_SDL_FLAGS`.
+The offscreen layout test runs when pkg-config finds SDL2, SDL2_ttf, SDL2_image,
+SDL2_mixer and SDL2_gfx, or when you provide `TEST_LAYOUT_FLAGS` for the host.
+
+### Console checks
+
+Use a scratch folder and backed-up files for the first run. Check that the first
+screen appears without pressing a button, that touch and held scrolling work,
+and that a large directory can be entered and canceled. Try each sort order.
+Create a folder with spaces, cancel a rename, then confirm a rename with a percent
+sign. Verify the result after a restart. Check a copy against the original before
+trying Move or Delete. Host tests cannot verify GamePad input or SD timing.
+
+## Developers and credits
+
+**Developers for this build** are **huma_wii** and **OpenAI Codex** (AI assistant).
+Thank you to the original authors and contributors.
+
+| Contributor | Contribution |
+| --- | --- |
+| Xpl0itU | Wii U project and upstream repository |
+| rw-r-r-0644 | Wii U port |
+| joel16 | NX-Shell and 3DShell |
+| Preetisketch and CyanogenMod / LineageOS contributors | Graphics and banner assets |
+| StevenMattera | Touch controls |
+| rock88 | Earlier MuPDF and e-book reader work |
+| FlameKat53 | Application icon |
+| GaryOderNichts | Bug fixes and RPX build support |
+
+## License
+
+Wii U - Shell is distributed under the [GNU General Public License, version 3](LICENSE)
+(GPL-3.0). Third-party components retain their own license notices.
