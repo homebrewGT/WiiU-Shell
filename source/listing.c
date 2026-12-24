@@ -87,8 +87,10 @@ bool Listing_Read(Listing *out, const char *path, bool parent, int sort, bool (*
         const char *name = entry->d_name;
         if (!*name || !strcmp(name, ".") || !strcmp(name, ".."))
             continue;
-        if (strlen(name) >= sizeof(next.items->name))
+        if (strlen(name) >= sizeof(next.items->name)) {
+            errno = ENAMETOOLONG;
             goto fail;
+        }
 
         if ((size_t)next.count == capacity) {
             if (capacity > SIZE_MAX / (2 * sizeof(File)))
@@ -106,10 +108,29 @@ bool Listing_Read(Listing *out, const char *path, bool parent, int sort, bool (*
 #else
         char full[512];
         struct stat metadata;
-        if (!Listing_MakePath(full, path, name) || stat(full, &metadata))
+        if (!Listing_MakePath(full, path, name)) {
+            if (sort < 0) {
+                errno = ENAMETOOLONG;
+                goto fail;
+            }
             continue;
+        }
+        if (lstat(full, &metadata)) {
+            if (sort < 0)
+                goto fail;
+            continue;
+        }
         const struct stat *info = &metadata;
 #endif
+        if (sort < 0 && !S_ISDIR(info->st_mode) && !S_ISREG(info->st_mode)) {
+            errno = ENOTSUP;
+            goto fail;
+        }
+        if (sort < 0 && sizeof(info->st_size) > sizeof(uint32_t) &&
+            S_ISREG(info->st_mode) && (uint64_t)info->st_size > UINT32_MAX) {
+            errno = EFBIG;
+            goto fail;
+        }
         File *file = &next.items[next.count++];
         strcpy(file->name, name);
         file->isDir = S_ISDIR(info->st_mode);
@@ -129,10 +150,13 @@ bool Listing_Read(Listing *out, const char *path, bool parent, int sort, bool (*
     *out = next;
     return true;
 
-fail:
+fail: {
+    int error = errno ? errno : EIO;
     closedir(dir);
     free(next.items);
+    errno = error;
     return false;
+}
 }
 
 int Listing_Next(const Listing *list, int current, FileKind kind, bool forward) {

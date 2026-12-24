@@ -259,7 +259,8 @@ void Menu_Properties(void) {
             Utils_GetSizeString(size, scan.bytes);
             snprintf(total, sizeof(total), "%s   (%" PRIu64 " bytes)%s", size, scan.bytes,
                      scan.running ? "   counting..." : scan.skipped ? "   partial" : "");
-            snprintf(counts, sizeof(counts), "%u files, %u subfolders", scan.files, scan.folders);
+            snprintf(counts, sizeof(counts), "%u file%s, %u subfolder%s",
+                     scan.files, scan.files == 1 ? "" : "s", scan.folders, scan.folders == 1 ? "" : "s");
             if (known)
                 snprintf(mode, sizeof(mode), "%s   (%03o)", (info.st_mode & 0222) ? "Writable" : "Read only",
                          (unsigned)info.st_mode & 0777);

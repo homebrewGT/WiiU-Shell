@@ -60,7 +60,7 @@ static void Menu_HandleMultiSelect(void) {
         return;
 
     if (strcmp(cwd, multi_select_dir))
-        FileOptions_ResetClipboard();
+        FileOptions_ResetSelection();
     int index = Dirbrowse_SelectionIndex(file);
     if (index >= 0) {
         --multi_select_index;
@@ -72,6 +72,12 @@ static void Menu_HandleMultiSelect(void) {
 }
 
 static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
+    if (FileOptions_HasClipboard() && ((input & KEY_R) ||
+        (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
+         tapped_inside(touchInfo, 730, 40, 975, 139)))) {
+        FileOptions_Paste();
+        return;
+    }
     if ((input & KEY_PLUS) || (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
                               tapped_inside(touchInfo, 980, 40, 1179, 139))) {
         Menu_Search();
@@ -197,6 +203,7 @@ void Menu_Main(void) {
         SDL_DrawRect(RENDERER, 0, 0, 1280, 40, config_dark_theme ? STATUS_BAR_DARK : STATUS_BAR_LIGHT);
         SDL_DrawRect(RENDERER, 0, 40, 1280, 100, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);
         StatusBar_DisplayTime();
+        FileOptions_DisplayNotice();
         Dirbrowse_DisplayFiles();
         switch (MENU_DEFAULT_STATE) {
             case MENU_STATE_OPTIONS: Menu_DisplayOptions(); break;
@@ -205,4 +212,5 @@ void Menu_Main(void) {
         }
         SDL_RenderPresent(RENDERER);
     }
+    FileOptions_Shutdown();
 }

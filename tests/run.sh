@@ -7,6 +7,22 @@ ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
     -Iinclude tests/listing.c source/listing.c source/fs.c -o "$work/check"
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
     -Iinclude tests/tree_scan.c source/listing.c source/tree_scan.c -o "$work/scan"
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+    -Iinclude tests/transfers.c source/clipboard.c source/fs.c source/listing.c \
+    -Wl,--wrap=rename -o "$work/transfers"
+mkdir "$work/files"
+(cd "$work/files" && ../transfers)
+# Use host SDL2 where available to exercise the worker and UI cancellation.
+if [ -z "${TEST_SDL_FLAGS:-}" ] && command -v pkg-config >/dev/null && pkg-config --exists sdl2; then
+    TEST_SDL_FLAGS=$(pkg-config --cflags --libs sdl2)
+fi
+if [ -n "${TEST_SDL_FLAGS:-}" ]; then
+    ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+        -DWITH_SDL -Iinclude tests/transfers.c source/clipboard.c source/transfer.c \
+        source/fs.c source/listing.c -Wl,--wrap=rename $TEST_SDL_FLAGS -o "$work/worker"
+    mkdir "$work/threaded"
+    (cd "$work/threaded" && ../worker)
+fi
 mkdir "$work/tree"
 (cd "$work/tree" && ../scan)
 mkdir "$work/data"

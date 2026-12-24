@@ -47,93 +47,269 @@ uint32_t FS_GetFileSize(const char *filename) {
     return stat(filename, &st) ? 0 : st.st_size;
 }
 
-static int copyFile(const char *src, const char *dst, void *buffer, CopyProgress progress) {
+static int copyFile(const char *src, const char *dst, uint32_t size, void *buffer, CopyProgress progress) {
+    const char *name = strrchr(src, '/');
+    if (!size && progress && !progress("Copying", name ? name + 1 : src, 0, 1)) {
+        errno = ECANCELED;
+        return -1;
+    }
     int in = open(src, O_RDONLY);
     if (in < 0)
         return -1;
-    int out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+    int out = open(dst, O_WRONLY | O_CREAT | O_EXCL, 0777);
     if (out < 0) {
+        int error = errno;
         close(in);
+        errno = error;
         return -1;
     }
 
-    uint32_t total = 0, size = FS_GetFileSize(src);
-    const char *name = strrchr(src, '/');
-    int result = 0;
-    ssize_t bytes;
-    while ((bytes = read(in, buffer, FS_COPY_CHUNK)) > 0) {
+    // Stop at the known size. Some Wii U drivers report EOF as an error.
+    uint32_t total = 0;
+    int error = 0;
+    while (total < size) {
+        size_t chunk = size - total;
+        if (chunk > FS_COPY_CHUNK)
+            chunk = FS_COPY_CHUNK;
+        ssize_t bytes = read(in, buffer, chunk);
+        if (bytes <= 0) {
+            error = bytes < 0 ? errno : EIO;
+            break;
+        }
         ssize_t offset = 0;
         while (offset < bytes) {
             ssize_t n = write(out, (char *)buffer + offset, bytes - offset);
             if (n <= 0) {
-                result = -1;
+                error = n < 0 ? errno : EIO;
                 break;
             }
             offset += n;
         }
-        if (result)
+        if (error)
             break;
         total += bytes;
-        if (progress)
-            progress("Copying", name ? name + 1 : src, total, size);
-    }
-    if (close(out) || bytes < 0)
-        result = -1;
-    close(in);
-    return result;
-}
-
-// Reuse the same paths at every level. The RPX main stack is only 64 KiB.
-static int copyDirectory(char *src, char *dst, void *buffer, CopyProgress progress) {
-    DIR *dir = opendir(src);
-    if (!dir)
-        return -1;
-    int result = 0;
-    if (FS_MakeDir(dst) && !FS_DirExists(dst))
-        result = -1;
-
-    size_t from = strlen(src), to = strlen(dst);
-    while (!result) {
-        errno = 0;
-        struct dirent *entry = readdir(dir);
-        if (!entry) {
-            if (errno && errno != ENOENT)
-                result = -1;
+        if (progress && !progress("Copying", name ? name + 1 : src, total, size)) {
+            error = ECANCELED;
             break;
         }
-        const char *name = entry->d_name;
-        if (!strcmp(name, ".") || !strcmp(name, ".."))
+    }
+    if (close(out) && !error)
+        error = errno;
+    close(in);
+    if (error) {
+        // O_EXCL guarantees this incomplete output was created by this copy.
+        remove(dst);
+        errno = error;
+        return -1;
+    }
+    return 0;
+}
+
+// A failed folder rename can require a cross-directory copy. Keep a list
+// of exactly the names created for this move, children before parents.
+typedef struct Copied {
+    struct Copied *next;
+    uint32_t size;
+    bool dir;
+    char relative[];
+} Copied;
+
+typedef struct {
+    size_t base;
+    Copied *head;
+} MovePlan;
+
+static int remember(MovePlan *plan, const char *src, bool dir, uint32_t size) {
+    if (!plan)
+        return 0;
+    const char *relative = src + plan->base;
+    Copied *item = malloc(sizeof(*item) + strlen(relative) + 1);
+    if (!item) {
+        errno = ENOMEM;
+        return -1;
+    }
+    item->dir = dir;
+    item->size = size;
+    strcpy(item->relative, relative);
+    item->next = plan->head;
+    plan->head = item;
+    return 0;
+}
+
+static int verifyFile(const char *src, const char *dst, uint32_t size, char *buffer, CopyProgress progress) {
+    int in = open(src, O_RDONLY);
+    if (in < 0)
+        return -1;
+    int out = open(dst, O_RDONLY);
+    if (out < 0) {
+        int error = errno;
+        close(in);
+        errno = error;
+        return -1;
+    }
+
+    int error = 0;
+    uint32_t offset = 0;
+    while (offset < size) {
+        size_t chunk = size - offset;
+        if (chunk > FS_COPY_CHUNK / 2)
+            chunk = FS_COPY_CHUNK / 2;
+        char *other = buffer + FS_COPY_CHUNK / 2;
+        if (read(in, buffer, chunk) != (ssize_t)chunk ||
+            read(out, other, chunk) != (ssize_t)chunk || memcmp(buffer, other, chunk)) {
+            error = EIO;
+            break;
+        }
+        offset += chunk;
+        if (progress && !progress("Verifying", strrchr(src, '/') + 1, offset, size)) {
+            error = ECANCELED;
+            break;
+        }
+    }
+    close(out);
+    close(in);
+    if (error)
+        errno = error;
+    return error ? -1 : 0;
+}
+
+static int finishMove(const MovePlan *plan, char *src, char *dst, void *buffer, CopyProgress progress) {
+    size_t base = strlen(dst);
+    for (Copied *item = plan->head; item; item = item->next) {
+        strcpy(src + plan->base, item->relative);
+        strcpy(dst + base, item->relative);
+        if (!item->size && progress && !progress("Verifying", src, 0, 1)) {
+            errno = ECANCELED;
+            return -1;
+        }
+        struct stat a, b;
+        if (stat(src, &a) || stat(dst, &b))
+            return -1;
+        if (item->dir) {
+            if (S_ISDIR(a.st_mode) && S_ISDIR(b.st_mode))
+                continue;
+        } else if (S_ISREG(a.st_mode) && S_ISREG(b.st_mode) &&
+                   (uint32_t)a.st_size == item->size && (uint32_t)b.st_size == item->size) {
+            if (verifyFile(src, dst, item->size, buffer, progress))
+                return -1;
             continue;
-        size_t len = strlen(name);
+        }
+        errno = EIO;
+        return -1;
+    }
+    // Never recursively delete a source after copying. A newly added child
+    // must survive and cause rmdir to fail instead of being deleted unseen.
+    if (progress && !progress("Finishing move", "Removing verified originals", 0, 1)) {
+        errno = ECANCELED;
+        return -1;
+    }
+    for (Copied *item = plan->head; item; item = item->next) {
+        strcpy(src + plan->base, item->relative);
+        if (item->dir ? rmdir(src) : remove(src))
+            return -1;
+    }
+    return 0;
+}
+
+// Snapshot one level before descending, so deep trees don't exhaust the
+// Wii U's directory handles. Reuse the paths to stay within the 64 KiB stack.
+static int copyDirectory(char *src, char *dst, void *buffer, CopyProgress progress, MovePlan *plan) {
+    if (progress && !progress("Copying folder", src, 0, 1)) {
+        errno = ECANCELED;
+        return -1;
+    }
+    if (remember(plan, src, true, 0))
+        return -1;
+    size_t from = strlen(src), to = strlen(dst);
+    if (from + 2 > 512 || to + 2 > 512) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    src[from] = '/';
+    src[from + 1] = 0;
+    Listing children = {0};
+    if (!Listing_Read(&children, src, false, -1, NULL))
+        return -1;
+    if (FS_MakeDir(dst)) {
+        free(children.items);
+        return -1;
+    }
+    dst[to] = '/';
+    int result = 0;
+    for (int i = 0; i < children.count && !result; ++i) {
+        const File *entry = &children.items[i];
+        size_t len = strlen(entry->name);
         if (from + len + 2 > 512 || to + len + 2 > 512) {
+            errno = ENAMETOOLONG;
             result = -1;
             break;
         }
-        src[from] = dst[to] = '/';
-        memcpy(src + from + 1, name, len + 1);
-        memcpy(dst + to + 1, name, len + 1);
-        if (entry->d_type == DT_DIR || (entry->d_type == DT_UNKNOWN && FS_DirExists(src)))
-            result = copyDirectory(src, dst, buffer, progress);
-        else
-            result = copyFile(src, dst, buffer, progress);
-        src[from] = dst[to] = 0;
+        memcpy(src + from + 1, entry->name, len + 1);
+        memcpy(dst + to + 1, entry->name, len + 1);
+        if (entry->isDir)
+            result = copyDirectory(src, dst, buffer, progress, plan);
+        else {
+            result = copyFile(src, dst, entry->size, buffer, progress);
+            if (!result)
+                result = remember(plan, src, false, entry->size);
+        }
     }
-    closedir(dir);
+    free(children.items);
     return result;
 }
 
 int FS_CopyTree(const char *src, const char *dst, void *buffer, CopyProgress progress) {
     size_t len = strlen(src);
     if (!buffer || len >= 512 || strlen(dst) >= 512 ||
-        (!strncasecmp(src, dst, len) && (!dst[len] || dst[len] == '/')))
+        (!strncasecmp(src, dst, len) && (!dst[len] || dst[len] == '/'))) {
+        errno = EINVAL;
         return -1;
-    if (!FS_DirExists(src))
-        return copyFile(src, dst, buffer, progress);
+    }
+    struct stat info;
+    if (stat(src, &info))
+        return -1;
+    if (!S_ISDIR(info.st_mode)) {
+        if (!S_ISREG(info.st_mode)) {
+            errno = ENOTSUP;
+            return -1;
+        }
+        if (sizeof(info.st_size) > sizeof(uint32_t) && (uint64_t)info.st_size > UINT32_MAX) {
+            errno = EFBIG;
+            return -1;
+        }
+        return copyFile(src, dst, (uint32_t)info.st_size, buffer, progress);
+    }
 
     char from[512], to[512];
     strcpy(from, src);
     strcpy(to, dst);
-    return copyDirectory(from, to, buffer, progress);
+    return copyDirectory(from, to, buffer, progress, NULL);
+}
+
+int FS_MoveFolder(const char *src, const char *dst, void *buffer, CopyProgress progress) {
+    size_t len = strlen(src);
+    if (!buffer || len >= 512 || strlen(dst) >= 512 ||
+        (!strncasecmp(src, dst, len) && (!dst[len] || dst[len] == '/'))) {
+        errno = EINVAL;
+        return -1;
+    }
+    char from[512], to[512];
+    strcpy(from, src);
+    strcpy(to, dst);
+    MovePlan plan = {.base = len};
+    int result = copyDirectory(from, to, buffer, progress, &plan);
+    if (!result) {
+        strcpy(to, dst);
+        result = finishMove(&plan, from, to, buffer, progress);
+    }
+    int error = errno;
+    while (plan.head) {
+        Copied *next = plan.head->next;
+        free(plan.head);
+        plan.head = next;
+    }
+    errno = error;
+    return result;
 }
 
 static int removeDirectory(char *path) {

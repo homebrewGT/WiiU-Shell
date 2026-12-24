@@ -10,8 +10,7 @@ void ProgressBar_DisplayProgress(const char *msg, const char *src, uint32_t offs
     if (!size || now - lastDraw < 80)
         return;
     lastDraw = now;
-    int text_width = 0;
-    text_width = FC_GetWidth(Roboto, "%s", src);
+    SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
 
     int width = 0, height = 0;
     SDL_QueryTexture(config_dark_theme ? dialog_dark : dialog, NULL, NULL, &width, &height);
@@ -20,10 +19,14 @@ void ProgressBar_DisplayProgress(const char *msg, const char *src, uint32_t offs
 
     SDL_DrawText(RENDERER, Roboto, ((1280 - (width)) / 2) + 80, ((720 - (height)) / 2) + 45, config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR, msg);
 
-    SDL_DrawText(RENDERER, Roboto, ((1280 - (text_width)) / 2), ((720 - (height)) / 2) + 111, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, src);
+    SDL_DrawLabel(Roboto, (1280 - width) / 2 + 80, (720 - height) / 2 + 111, 720,
+                  config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, src, true);
 
     SDL_DrawRect(RENDERER, ((1280 - (width)) / 2) + 80, ((720 - (height)) / 2) + 178, 720, 12, config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
     SDL_DrawRect(RENDERER, ((1280 - (width)) / 2) + 80, ((720 - (height)) / 2) + 178, (double) offset / (double) size * 720.0, 12, config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR);
 
+    if (strcmp(msg, "Extracting") && strcmp(msg, "Finishing move"))
+        SDL_DrawText(RENDERER, Roboto_small, (1280 - width) / 2 + 80, (720 - height) / 2 + 211,
+                     config_dark_theme ? WHITE : BLACK, "B   Cancel transfer");
     SDL_RenderPresent(RENDERER);
 }

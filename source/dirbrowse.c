@@ -6,6 +6,7 @@
 #include "input_helper.h"
 #include "menu_gallery.h"
 #include "menu_music.h"
+#include "menu_options.h"
 #include "state.h"
 #include "textures.h"
 #include "utils.h"
@@ -88,7 +89,11 @@ static SDL_Texture *fileIcon(const File *file) {
 void Dirbrowse_DisplayFiles(void) {
     SDL_DrawImage(RENDERER, icon_nav_drawer, 20, 58);
     SDL_DrawImage(RENDERER, icon_actions, 1196, 58);
-    SDL_DrawLabel(Roboto_large, 110, 90 - FC_GetLineHeight(Roboto_large) / 2, 855, WHITE, cwd, true);
+    if (FileOptions_HasClipboard()) {
+        SDL_DrawLabel(Roboto, 110, 54, 610, WHITE, cwd, true);
+        FileOptions_DisplayClipboard();
+    } else
+        SDL_DrawLabel(Roboto_large, 110, 90 - FC_GetLineHeight(Roboto_large) / 2, 855, WHITE, cwd, true);
     thickLineRGBA(RENDERER, 1028, 98, 1043, 113, 6, 255, 255, 255, 255);
     for (int r = 15; r <= 18; ++r)
         circleRGBA(RENDERER, 1016, 85, r, 255, 255, 255, 255);
