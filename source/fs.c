@@ -3,12 +3,14 @@
 #include <unistd.h>
 #include <dirent.h>
 #include <strings.h>
-#include <time.h>
+#include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
 #include "fs.h"
+#include "listing.h"
 
 int FS_MakeDir(const char *path) {
     if (!path)
@@ -81,13 +83,8 @@ static int copyFile(const char *src, const char *dst, void *buffer, CopyProgress
     return result;
 }
 
-int FS_CopyTree(const char *src, const char *dst, void *buffer, CopyProgress progress) {
-    size_t len = strlen(src);
-    if (!strncasecmp(src, dst, len) && (!dst[len] || dst[len] == '/'))
-        return -1;
-    if (!FS_DirExists(src))
-        return copyFile(src, dst, buffer, progress);
-
+// Reuse the same paths at every level. The RPX main stack is only 64 KiB.
+static int copyDirectory(char *src, char *dst, void *buffer, CopyProgress progress) {
     DIR *dir = opendir(src);
     if (!dir)
         return -1;
@@ -95,20 +92,83 @@ int FS_CopyTree(const char *src, const char *dst, void *buffer, CopyProgress pro
     if (FS_MakeDir(dst) && !FS_DirExists(dst))
         result = -1;
 
-    struct dirent *entry;
-    while (!result && (entry = readdir(dir))) {
+    size_t from = strlen(src), to = strlen(dst);
+    while (!result) {
+        errno = 0;
+        struct dirent *entry = readdir(dir);
+        if (!entry) {
+            if (errno && errno != ENOENT)
+                result = -1;
+            break;
+        }
         const char *name = entry->d_name;
         if (!strcmp(name, ".") || !strcmp(name, ".."))
             continue;
-        char from[512], to[512];
-        if (snprintf(from, sizeof(from), "%s/%s", src, name) >= (int)sizeof(from) ||
-            snprintf(to, sizeof(to), "%s/%s", dst, name) >= (int)sizeof(to)) {
+        size_t len = strlen(name);
+        if (from + len + 2 > 512 || to + len + 2 > 512) {
             result = -1;
             break;
         }
-        result = entry->d_type == DT_REG ? copyFile(from, to, buffer, progress)
-                                        : FS_CopyTree(from, to, buffer, progress);
+        src[from] = dst[to] = '/';
+        memcpy(src + from + 1, name, len + 1);
+        memcpy(dst + to + 1, name, len + 1);
+        if (entry->d_type == DT_DIR || (entry->d_type == DT_UNKNOWN && FS_DirExists(src)))
+            result = copyDirectory(src, dst, buffer, progress);
+        else
+            result = copyFile(src, dst, buffer, progress);
+        src[from] = dst[to] = 0;
     }
     closedir(dir);
     return result;
+}
+
+int FS_CopyTree(const char *src, const char *dst, void *buffer, CopyProgress progress) {
+    size_t len = strlen(src);
+    if (!buffer || len >= 512 || strlen(dst) >= 512 ||
+        (!strncasecmp(src, dst, len) && (!dst[len] || dst[len] == '/')))
+        return -1;
+    if (!FS_DirExists(src))
+        return copyFile(src, dst, buffer, progress);
+
+    char from[512], to[512];
+    strcpy(from, src);
+    strcpy(to, dst);
+    return copyDirectory(from, to, buffer, progress);
+}
+
+static int removeDirectory(char *path) {
+    size_t base = strlen(path);
+    if (base + 2 > 512)
+        return -1;
+    path[base] = '/';
+    path[base + 1] = 0;
+
+    // Snapshot children before removing them to keep iteration valid.
+    Listing children = {0};
+    int result = Listing_Read(&children, path, false, -1, NULL) ? 0 : -1;
+    for (int i = 0; i < children.count && !result; ++i) {
+        File *item = &children.items[i];
+        size_t len = strlen(item->name);
+        if (base + len + 2 > 512 || strpbrk(item->name, "/\\:")) {
+            result = -1;
+            break;
+        }
+        memcpy(path + base + 1, item->name, len + 1);
+        result = item->isDir ? removeDirectory(path) : remove(path);
+    }
+    path[base] = 0;
+    free(children.items);
+    return result ? result : rmdir(path);
+}
+
+int FS_RemoveTree(const char *path) {
+    const char *slash = strrchr(path, '/');
+    const char *name = slash ? slash + 1 : path;
+    if (!*name || !strcmp(name, ".") || !strcmp(name, "..") || strlen(path) >= 512)
+        return -1;
+    if (!FS_DirExists(path))
+        return remove(path);
+    char work[512];
+    strcpy(work, path);
+    return removeDirectory(work);
 }

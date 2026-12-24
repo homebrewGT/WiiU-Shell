@@ -85,6 +85,20 @@ int main(void) {
     assert(!FS_CopyTree("z", "copy", buffer, NULL));
     assert(FS_GetFileSize("copy/sub/dir/large") == FS_COPY_CHUNK + 5);
     assert(!access("copy/sub/empty", F_OK));
+    assert(FS_RemoveTree("..") && FS_RemoveTree("./"));
+    assert(!FS_RemoveTree("copy"));
+    assert(access("copy", F_OK) && !access("z/sub/empty", F_OK));
+
+    strcpy(path, "deep");
+    for (int i = 0; i < 80; ++i)
+        strcat(path, "/d");
+    assert(!FS_RecursiveMakeDir(path));
+    strcat(path, "/leaf");
+    writeFile(path, 5);
+    assert(!FS_CopyTree("deep", "tree", buffer, NULL));
+    memcpy(path, "tree", 4);
+    assert(FS_GetFileSize(path) == 5);
+    assert(!FS_RemoveTree("tree") && access("tree", F_OK));
     free(buffer);
     puts("Listing, path and copy tests passed");
 }

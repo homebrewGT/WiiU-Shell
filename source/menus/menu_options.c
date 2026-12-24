@@ -51,38 +51,16 @@ static void FileOptions_Rename(void) {
         refresh();
 }
 
-// Take a snapshot before removing children so directory iteration stays valid.
-static int removeTree(const char *path) {
-    if (!FS_DirExists(path))
-        return remove(path);
-
-    Listing children = {0};
-    char base[512], child[512];
-    if (snprintf(base, sizeof(base), "%s/", path) >= sizeof(base) ||
-        !Listing_Read(&children, base, false, -1, NULL))
-        return -1;
-    int result = 0;
-    for (int i = 0; i < children.count && !result; ++i) {
-        File *item = &children.items[i];
-        if (!Listing_MakePath(child, base, item->name))
-            result = -1;
-        else
-            result = item->isDir ? removeTree(child) : remove(child);
-    }
-    free(children.items);
-    return result ? result : rmdir(path);
-}
-
 static void HandleDelete(void) {
     if (multi_select_index && !strcmp(multi_select_dir, cwd)) {
         for (int i = 0; i < multi_select_index; ++i)
-            if (removeTree(multi_select_paths[i]))
+            if (FS_RemoveTree(multi_select_paths[i]))
                 break;
     } else {
         File *file = Dirbrowse_GetFileIndex(position);
         char path[512];
         if (file && Listing_MakePath(path, cwd, file->name))
-            removeTree(path);
+            FS_RemoveTree(path);
     }
     refresh();
 }

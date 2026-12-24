@@ -8,7 +8,7 @@ ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 mkdir "$work/data"
 (cd "$work/data" && ../check)
 ${CC:-cc} -std=gnu11 -g -fsanitize=address,undefined -Iinclude -Iinclude/minizip \
-    tests/archive.c source/minizip/*.c source/fs.c -lz -o "$work/archive"
+    tests/archive.c source/minizip/*.c source/fs.c source/listing.c -lz -o "$work/archive"
 cd "$work/data"
 mkdir out
 python3 - <<'PY'
