@@ -26,100 +26,39 @@ typedef enum {
     MUSIC_STATE_SHUFFLE // 2
 } Music_State;
 
-static char playlist[1024][512], title[128];
-static int count = 0, selection = 0, state = 0;
+static int selection, state;
 static Mix_Music *audio;
+static bool isPlaying;
 
-static void Menu_GetMusicList(void) {
-    DIR *dir;
-    struct dirent *entries;
-    dir = opendir(cwd);
-
-    if (dir != NULL) {
-        while ((entries = readdir(dir)) != NULL) {
-            if ((strncasecmp(FS_GetFileExt(entries->d_name), "mp3", 3) == 0) || (strncasecmp(FS_GetFileExt(entries->d_name), "ogg", 3) == 0) || (strncasecmp(FS_GetFileExt(entries->d_name), "wav", 3) == 0)) {
-                strcpy(playlist[count], cwd);
-                strcpy(playlist[count] + strlen(playlist[count]), entries->d_name);
-                count++;
-            }
-        }
-
-        closedir(dir);
-    }
-}
-
-static int Music_GetCurrentIndex(char *path) {
-    for (int i = 0; i < count; ++i) {
-        if (!strcmp(playlist[i], path))
-            return i;
-    }
-    return 0;
-}
-
-static void Music_Play(char *path) {
+static void Music_Play(const char *path) {
     audio = Mix_LoadMUS(path);
-
-    if (audio == NULL)
-        return;
-
-    switch (Mix_GetMusicType(audio)) {
-        case MUS_CMD:
-            break;
-        case MUS_WAV:
-            break;
-        case MUS_MID:
-            break;
-        case MUS_MOD:
-        case MUS_OGG:
-        case MUS_MP3:
-            //MP3_Init(path);
-            //break;
-        case MUS_NONE:
-            break;
-        default:
-            break;
+    if (audio && Mix_PlayMusic(audio, 0) != 0) {
+        Mix_FreeMusic(audio);
+        audio = NULL;
     }
-
-    int ret = 0;
-    if ((ret = Mix_PlayMusic(audio, 1)) != 0)
-        return;
-
-    selection = Music_GetCurrentIndex(path);
-
-    strncpy(title, /*strlen(ID3.title) == 0? */ strupr(Utils_Basename(path)), /*: strupr(ID3.title), strlen(ID3.title) == 0?*/ strlen(Utils_Basename(path)) + 1 /*: strlen(ID3.title) + 1*/);
+    isPlaying = audio != NULL;
 }
 
-static void Music_HandleNext(bool forward, int state) {
-    if (state == MUSIC_STATE_NONE) {
-        if (forward)
-            selection++;
-        else
-            selection--;
-    } else if (state == MUSIC_STATE_SHUFFLE) {
-        int old_selection = selection;
-        time_t t;
-        srand((unsigned) time(&t));
-        selection = rand() % (count - 1);
-
-        if (selection == old_selection)
-            selection++;
+static void Music_HandleNext(bool forward, int mode) {
+    int index = selection;
+    if (mode == MUSIC_STATE_NONE)
+        index = Listing_Next(&listing, selection, FILE_AUDIO, forward);
+    else if (mode == MUSIC_STATE_SHUFFLE) {
+        int choices = 0;
+        for (int i = 0; i < listing.count; ++i)
+            if (i != selection && listing.items[i].kind == FILE_AUDIO) {
+                ++choices;
+                if (rand() % choices == 0)
+                    index = i;
+            }
     }
-
-    Utils_SetMax(&selection, 0, (count - 1));
-    Utils_SetMin(&selection, (count - 1), 0);
-
-    switch (Mix_GetMusicType(audio)) {
-        case MUS_MP3:
-            //MP3_Exit();
-            break;
-        default:
-            break;
-    }
-
+    char path[512];
+    if (index < 0 || !Listing_MakePath(path, cwd, listing.items[index].name))
+        return;
+    selection = index;
     Mix_HaltMusic();
     Mix_FreeMusic(audio);
-
-    Music_Play(playlist[selection]);
+    Music_Play(path);
 }
 
 static void Music_HandlePause(bool *status) {
@@ -133,13 +72,12 @@ static void Music_HandlePause(bool *status) {
 }
 
 void Menu_PlayMusic(char *path) {
-    Menu_GetMusicList();
+    Textures_LoadMusic();
+    selection = position;
+    srand((unsigned)time(NULL));
     Music_Play(path);
 
-    int title_height = 0;
-    title_height = FC_GetHeight(Roboto_large, title);
-
-    bool isPlaying = true;
+    int title_height = FC_GetLineHeight(Roboto_large);
 
     int btn_width = 0, btn_height = 0;
     SDL_QueryTexture(btn_pause, NULL, NULL, &btn_width, &btn_height);
@@ -149,9 +87,8 @@ void Menu_PlayMusic(char *path) {
 
     bool locked = false;
 
-    while (AppRunning()) {
+    while (audio && AppRunning()) {
         SDL_ClearScreen(RENDERER, MUSIC_STATUS_BG_COLOUR);
-        SDL_RenderClear(RENDERER);
 
         SDL_DrawImage(RENDERER, default_artwork_blur, 0, 0);
         SDL_DrawRect(RENDERER, 0, 0, 1280, 40, MUSIC_GENRE_COLOUR);      // Status bar
@@ -162,7 +99,7 @@ void Menu_PlayMusic(char *path) {
 
         SDL_DrawImage(RENDERER, icon_back, 40, 66);
 
-        SDL_DrawText(RENDERER, Roboto_large, 128, 40 + ((100 - title_height) / 2), WHITE, title); // Audio filename
+        SDL_DrawText(RENDERER, Roboto_large, 128, 40 + ((100 - title_height) / 2), WHITE, listing.items[selection].name); // Audio filename
 
         SDL_DrawRect(RENDERER, 0, 141, 560, 560, MUSIC_GENRE_COLOUR); // Draw album art background
         SDL_DrawImage(RENDERER, default_artwork, 0, 141);             // Default album art
@@ -195,27 +132,24 @@ void Menu_PlayMusic(char *path) {
 
         SDL_RenderPresent(RENDERER);
 
-        Input_Update();
-        Touch_Process(&touchInfo);
-        uint32_t kDown = Input_KeysDown();
-
-        if (!Mix_PlayingMusic()) {
-            wait(1);
-
-            if (state == MUSIC_STATE_NONE) {
-                if (count != 0)
-                    Music_HandleNext(true, MUSIC_STATE_NONE);
+        Uint32 lastDraw = SDL_GetTicks();
+        while (AppRunning()) {
+            Input_Update();
+            Touch_Process(&touchInfo);
+            if (Input_KeysDown() || touchInfo.state == TouchEnded || !Mix_PlayingMusic() ||
+                SDL_GetTicks() - lastDraw >= 1000)
                 break;
-            } else if (state == MUSIC_STATE_REPEAT)
-                Music_HandleNext(false, MUSIC_STATE_REPEAT);
-            else if (state == MUSIC_STATE_SHUFFLE) {
-                if (count != 0)
-                    Music_HandleNext(false, MUSIC_STATE_SHUFFLE);
-            }
+            SDL_Delay(8);
+        }
+        uint32_t kDown = Input_KeysDown();
+        if (!Mix_PlayingMusic()) {
+            if (state == MUSIC_STATE_NONE)
+                break;
+            Music_HandleNext(true, state);
+            continue;
         }
 
         if (kDown & KEY_B) {
-            wait(1);
             Mix_HaltMusic();
             break;
         }
@@ -237,21 +171,14 @@ void Menu_PlayMusic(char *path) {
 
         if (!locked) {
             if ((kDown & KEY_LEFT) || (kDown & KEY_L)) {
-                wait(1);
-
-                if (count != 0)
-                    Music_HandleNext(false, MUSIC_STATE_NONE);
+                Music_HandleNext(false, MUSIC_STATE_NONE);
             } else if ((kDown & KEY_RIGHT) || (kDown & KEY_R)) {
-                wait(1);
-
-                if (count != 0)
-                    Music_HandleNext(true, MUSIC_STATE_NONE);
+                Music_HandleNext(true, MUSIC_STATE_NONE);
             }
         }
 
         if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
             if (tapped_inside(touchInfo, 40, 66, 108, 114)) {
-                wait(1);
                 Mix_HaltMusic();
                 break;
             }
@@ -272,30 +199,16 @@ void Menu_PlayMusic(char *path) {
 
             if (!locked) {
                 if (tapped_inside(touchInfo, (570 + ((710 - btn_width) / 2)) - (btn_width * 2), 141 + ((559 - btn_height) / 2), (570 + ((710 - btn_width) / 2)) - (btn_width * 2) + btn_width, (141 + ((559 - btn_height) / 2) + btn_height))) {
-                    wait(1);
-
-                    if (count != 0)
-                        Music_HandleNext(false, MUSIC_STATE_NONE);
+                    Music_HandleNext(false, MUSIC_STATE_NONE);
                 } else if (tapped_inside(touchInfo, (570 + ((710 - btn_width) / 2)) + (btn_width * 2), 141 + ((559 - btn_height) / 2), (570 + ((710 - btn_width) / 2)) + (btn_width * 2) + btn_width, (141 + ((559 - btn_height) / 2) + btn_height))) {
-                    wait(1);
-
-                    if (count != 0)
-                        Music_HandleNext(true, MUSIC_STATE_NONE);
+                    Music_HandleNext(true, MUSIC_STATE_NONE);
                 }
             }
         }
     }
 
-    switch (Mix_GetMusicType(audio)) {
-        case MUS_MP3:
-            //MP3_Exit();
-            break;
-        default:
-            break;
-    }
-
+    Mix_HaltMusic();
     Mix_FreeMusic(audio);
-    memset(playlist, 0, sizeof(playlist[0][0]) * 512 * 512);
-    count = 0;
+    audio = NULL;
     MENU_DEFAULT_STATE = MENU_STATE_HOME;
 }

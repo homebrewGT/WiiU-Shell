@@ -6,20 +6,13 @@
 #include <SDL2/SDL_image.h>
 #include <SDL2/SDL_mixer.h>
 #include <SDL2/SDL_ttf.h>
-#include <setjmp.h>
-
-#define wait(msec) SDL_Delay(msec)
-
-extern jmp_buf exitJmp;
 
 extern SDL_Window *WINDOW;
-extern SDL_Surface *WINDOW_SURFACE;
 extern SDL_Renderer *RENDERER;
-extern FC_Font *Roboto_large, *Roboto, *Roboto_small, *Roboto_OSK;
+extern FC_Font *Roboto_large, *Roboto, *Roboto_small;
 
 #define ROOT_PATH      "/vol/external01/"
 #define START_PATH     ROOT_PATH
-#define MAX_FILES      2048
 #define FILES_PER_PAGE 8
 
 extern int MENU_DEFAULT_STATE;

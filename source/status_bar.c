@@ -80,15 +80,16 @@ static void StatusBar_GetBatteryStatus(int x, int y) {
     else if (percent == -2)
         snprintf(buf, 5, "UNKN");
 
-    width = FC_GetWidth(Roboto, buf);
+    width = FC_GetWidth(Roboto, "%s", buf);
     SDL_DrawText(RENDERER, Roboto, (x - width - 10), y, WHITE, buf);
 }
 
 void StatusBar_DisplayTime(void) {
+    const char *now = Clock_GetCurrentTime();
     int width = 0, height = 0;
-    width = FC_GetWidth(Roboto, Clock_GetCurrentTime());
-    height = FC_GetHeight(Roboto, Clock_GetCurrentTime());
+    width = FC_GetWidth(Roboto, "%s", now);
+    height = FC_GetHeight(Roboto, "%s", now);
 
     StatusBar_GetBatteryStatus(1260 - width - 44, (40 - height) / 2);
-    SDL_DrawText(RENDERER, Roboto, 1260 - width, (40 - height) / 2, WHITE, Clock_GetCurrentTime());
+    SDL_DrawText(RENDERER, Roboto, 1260 - width, (40 - height) / 2, WHITE, now);
 }

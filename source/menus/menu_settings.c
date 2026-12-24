@@ -14,30 +14,33 @@
 #include "utils.h"
 
 static bool displayAbout;
+
+static bool waitForSettingsInput(TouchInfo *touch) {
+    Uint32 start = SDL_GetTicks();
+    while (AppRunning()) {
+        Input_Update();
+        Touch_Process(touch);
+        if (Input_KeysDown() || touch->state == TouchStart || touch->state == TouchEnded ||
+            SDL_GetTicks() - start >= 1000)
+            return true;
+        SDL_Delay(5);
+    }
+    return false;
+}
+
 static int confirm_width = 0, confirm_height = 0;
 static int dialog_width = 0, dialog_height = 0;
 
 static void Save_SortConfig(int selection) {
-    switch (selection) {
-        case 0:
-            config_sort_by = 0;
-            break;
-        case 1:
-            config_sort_by = 1;
-            break;
-        case 2:
-            config_sort_by = 2;
-            break;
-        case 3:
-            config_sort_by = 3;
-            break;
-    }
-
+    if (selection < 0 || selection > 3 || selection == config_sort_by)
+        return;
+    config_sort_by = selection;
     Config_Save(config_dark_theme, config_sort_by);
 }
 
 static void Menu_DisplaySortSettings(void) {
-    int selection = 0, max_items = 3, height = 0;
+    int oldSort = config_sort_by;
+    int selection = oldSort, max_items = 3, height = 0;
     TouchInfo touchInfo;
     Touch_Init(&touchInfo);
 
@@ -56,7 +59,6 @@ static void Menu_DisplaySortSettings(void) {
 
     while (AppRunning()) {
         SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
-        SDL_RenderClear(RENDERER);
         SDL_DrawRect(RENDERER, 0, 0, 1280, 40, config_dark_theme ? STATUS_BAR_DARK : STATUS_BAR_LIGHT); // Status bar
         SDL_DrawRect(RENDERER, 0, 40, 1280, 100, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);   // Menu bar
 
@@ -92,8 +94,8 @@ static void Menu_DisplaySortSettings(void) {
 
         SDL_RenderPresent(RENDERER);
 
-        Input_Update();
-        Touch_Process(&touchInfo);
+        if (!waitForSettingsInput(&touchInfo))
+            break;
         uint32_t kDown = Input_KeysDown();
 
         if (kDown & KEY_B)
@@ -124,7 +126,10 @@ static void Menu_DisplaySortSettings(void) {
             }
         }
     }
-    Dirbrowse_PopulateFiles(true);
+    if (oldSort != config_sort_by) {
+        Listing_Sort(&listing, config_sort_by);
+        position = 0;
+    }
 }
 
 static void Menu_ControlAboutDialog(uint32_t input) {
@@ -189,7 +194,6 @@ void Menu_DisplaySettings(void) {
 
     while (AppRunning()) {
         SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
-        SDL_RenderClear(RENDERER);
         SDL_DrawRect(RENDERER, 0, 0, 1280, 40, config_dark_theme ? STATUS_BAR_DARK : STATUS_BAR_LIGHT); // Status bar
         SDL_DrawRect(RENDERER, 0, 40, 1280, 100, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);   // Menu bar
 
@@ -225,8 +229,8 @@ void Menu_DisplaySettings(void) {
 
         SDL_RenderPresent(RENDERER);
 
-        Input_Update();
-        Touch_Process(&touchInfo);
+        if (!waitForSettingsInput(&touchInfo))
+            break;
         uint32_t kDown = Input_KeysDown();
 
         if (displayAbout) {
@@ -262,7 +266,7 @@ void Menu_DisplaySettings(void) {
             if (touchInfo.state == TouchStart) {
                 int touch_selection = floor(((double) touchInfo.firstTouch.py - 140) / 73);
 
-                if (touch_selection > 0 && touch_selection <= max_items)
+                if (touch_selection >= 0 && touch_selection <= max_items)
                     selection = touch_selection;
             } else if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
                 if (tapped_inside(touchInfo, 40, 66, 108, 114))
@@ -283,7 +287,6 @@ void Menu_DisplaySettings(void) {
                             break;
                     }
 
-                    Config_Save(config_dark_theme, config_sort_by);
                 }
             }
         }

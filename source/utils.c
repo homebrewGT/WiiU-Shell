@@ -36,20 +36,6 @@ void Utils_SetMin(int *set, int value, int min) {
         *set = value;
 }
 
-void Utils_AppendArr(char subject[], const char insert[], int pos) {
-    char buf[100] = {}; // 100 so that it's big enough. fill with 0
-    // or you could use malloc() to allocate sufficient space
-
-    strncpy(buf, subject, pos); // copy at most first pos characters
-    int len = strlen(buf);
-    strcpy(buf + len, insert);        // copy all of insert[] at the end
-    len += strlen(insert);            // increase the length by length of insert[]
-    strcpy(buf + len, subject + pos); // copy the rest
-
-    strcpy(subject, buf); // copy it back to subject
-                          // deallocate buf[] here, if used malloc()
-}
-
 static const char days[7][4] = {
         "Sun",
         "Mon",

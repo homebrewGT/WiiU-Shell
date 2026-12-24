@@ -22,10 +22,7 @@ void SDL_DrawCircle(SDL_Renderer *renderer, int x, int y, int r, SDL_Color colou
 }
 
 void SDL_DrawText(SDL_Renderer *renderer, FC_Font *font, int x, int y, SDL_Color colour, const char *str) {
-    SDL_Rect position;
-    position.x = x;
-    position.y = y;
-    FC_DrawBoxColor(font, renderer, position, colour, str);
+    FC_DrawColor(font, renderer, x, y, colour, "%s", str);
 }
 
 void SDL_DrawTextf(SDL_Renderer *renderer, FC_Font *font, int x, int y, SDL_Color colour, const char *text, ...) {
@@ -38,6 +35,7 @@ void SDL_DrawTextf(SDL_Renderer *renderer, FC_Font *font, int x, int y, SDL_Colo
 }
 
 void SDL_LoadImage(SDL_Renderer *renderer, SDL_Texture **texture, char *path) {
+    *texture = NULL;
     SDL_Surface *loaded_surface = NULL;
     loaded_surface = IMG_Load(path);
 

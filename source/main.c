@@ -6,6 +6,7 @@
 #include "common.h"
 #include "config.h"
 #include "fs.h"
+#include "dirbrowse.h"
 #include "menu_main.h"
 #include "state.h"
 #include "textures.h"
@@ -31,10 +32,20 @@ static ssize_t wiiu_log_write(struct _reent *r, void *fd, const char *ptr, size_
 #endif
 
 
+#define LAST_DIR "wiiu/WiiU-Shell/lastdir.txt"
+static char startDirectory[sizeof(cwd)];
+
 static void Term_Services(void) {
+    if (cwd[0] && strcmp(cwd, startDirectory)) {
+        FILE *file = fopen(LAST_DIR, "w");
+        if (file) {
+            fputs(cwd, file);
+            fclose(file);
+        }
+    }
+    free(listing.items);
     Textures_Free();
 
-    FC_FreeFont(Roboto_OSK);
     FC_FreeFont(Roboto_small);
     FC_FreeFont(Roboto);
     FC_FreeFont(Roboto_large);
@@ -44,10 +55,8 @@ static void Term_Services(void) {
     Mix_Quit();
 
     IMG_Quit();
-    /*
-	SDL_DestroyRenderer(RENDERER);
-	SDL_FreeSurface(WINDOW_SURFACE);
-	SDL_DestroyWindow(WINDOW);*/
+    SDL_DestroyRenderer(RENDERER);
+    SDL_DestroyWindow(WINDOW);
 
 #ifdef DEBUG
     WHBLogUdpDeinit();
@@ -57,10 +66,11 @@ static void Term_Services(void) {
     romfsExit();
 }
 
-static void Init_Services(void) {
+static bool Init_Services(void) {
     initState();
     romfsInit();
-    SDL_Init(SDL_INIT_EVERYTHING);
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER))
+        return false;
 
 #ifdef DEBUG
     WHBLogUdpInit();
@@ -72,9 +82,13 @@ static void Init_Services(void) {
 #endif
 
     WINDOW = SDL_CreateWindow(NULL, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 0, 0, SDL_WINDOW_FULLSCREEN_DESKTOP);
-    RENDERER = SDL_CreateRenderer(WINDOW, -1, SDL_RENDERER_ACCELERATED);
+    if (!WINDOW)
+        return false;
+    RENDERER = SDL_CreateRenderer(WINDOW, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
 
-    WINDOW_SURFACE = SDL_GetWindowSurface(WINDOW);
+    if (!RENDERER)
+        return false;
+    SDL_RenderSetLogicalSize(RENDERER, 1280, 720);
 
     SDL_SetRenderDrawBlendMode(RENDERER, SDL_BLENDMODE_BLEND);
 
@@ -87,66 +101,47 @@ static void Init_Services(void) {
 
     void *fontData = NULL;
     uint32_t fontSize = 0;
-    OSGetSharedData(OS_SHAREDDATATYPE_FONT_STANDARD, 0, &fontData, &fontSize);
-
-    TTF_Init();
+    if (!OSGetSharedData(OS_SHAREDDATATYPE_FONT_STANDARD, 0, &fontData, &fontSize) || TTF_Init())
+        return false;
     Roboto_large = FC_CreateFont();
     Roboto = FC_CreateFont();
     Roboto_small = FC_CreateFont();
-    Roboto_OSK = FC_CreateFont();
-    FC_LoadFont_RW(Roboto_large, RENDERER, SDL_RWFromMem(fontData, fontSize), 1, 30, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL);
-    FC_LoadFont_RW(Roboto, RENDERER, SDL_RWFromMem(fontData, fontSize), 1, 25, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL);
-    FC_LoadFont_RW(Roboto_small, RENDERER, SDL_RWFromMem(fontData, fontSize), 1, 20, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL);
-    FC_LoadFont_RW(Roboto_OSK, RENDERER, SDL_RWFromMem(fontData, fontSize), 1, 50, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL);
-    if (!Roboto_large || !Roboto || !Roboto_small || !Roboto_OSK)
-        Term_Services();
+    if (!Roboto_large || !Roboto || !Roboto_small)
+        return false;
+    if (!FC_LoadFont_RW(Roboto_large, RENDERER, SDL_RWFromMem(fontData, fontSize), 1, 30, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL))
+        return false;
+    if (!FC_LoadFont_RW(Roboto, RENDERER, SDL_RWFromMem(fontData, fontSize), 1, 25, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL))
+        return false;
+    if (!FC_LoadFont_RW(Roboto_small, RENDERER, SDL_RWFromMem(fontData, fontSize), 1, 20, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL))
+        return false;
 
     Textures_Load();
 
     FS_RecursiveMakeDir("wiiu/WiiU-Shell/");
 
-    if (FS_FileExists("wiiu/WiiU-Shell/lastdir.txt")) {
-        char *buf = (char *) malloc(256);
-
-        FILE *read = fopen("wiiu/WiiU-Shell/lastdir.txt", "r");
-        fscanf(read, "%s", buf);
-        fclose(read);
-
-        if (FS_DirExists(buf)) // Incase a directory previously visited had been deleted, set start path to sdmc:/ to avoid errors.
-            strcpy(cwd, buf);
-        else
-            strcpy(cwd, START_PATH);
-
-        free(buf);
-    } else {
-        char *buf = (char *) malloc(256);
-        strcpy(buf, START_PATH);
-
-        FILE *write = fopen("wiiu/WiiU-Shell/lastdir.txt", "w");
-        fprintf(write, "%s", buf);
-        fclose(write);
-
-        strcpy(cwd, buf); // Set Start Path to "sdmc:/" if lastDir.txt hasn't been created.
-
-        free(buf);
+    strcpy(cwd, START_PATH);
+    FILE *file = fopen(LAST_DIR, "r");
+    if (file) {
+        if (fgets(startDirectory, sizeof(startDirectory), file)) {
+            startDirectory[strcspn(startDirectory, "\r\n")] = 0;
+            if (!strncmp(startDirectory, ROOT_PATH, strlen(ROOT_PATH)) &&
+                startDirectory[strlen(startDirectory) - 1] == '/' &&
+                !strstr(startDirectory, "/../") && FS_DirExists(startDirectory))
+                strcpy(cwd, startDirectory);
+        }
+        fclose(file);
     }
-
     Config_Load();
+    return true;
 }
 
 int main(int argc, char **argv) {
-    Init_Services();
-    debugInit();
-
-    if (setjmp(exitJmp)) {
-        Term_Services();
-        if (!isAroma())
-            WHBProcShutdown();
-        ProcUIShutdown();
-        return 0;
-    }
-
-    MENU_DEFAULT_STATE = MENU_STATE_HOME;
-    Menu_Main();
+    if (Init_Services())
+        Menu_Main();
     Term_Services();
+    if (isAroma())
+        ProcUIShutdown();
+    else
+        WHBProcShutdown();
+    return 0;
 }

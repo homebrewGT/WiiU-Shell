@@ -17,9 +17,8 @@
 
 #define MENUBAR_X_BOUNDARY 0
 static float menubar_x = -400.0;
-static char multi_select_dir_old[512];
 
-void AnimateMenuBar(float delta_time) {
+static void AnimateMenuBar(float delta_time) {
     menubar_x += 4000.0f * (delta_time * 0.001);
 
     if (menubar_x > 0)
@@ -54,89 +53,57 @@ static void Menu_DisplayMenuBar(void) {
 }
 
 static void Menu_HandleMultiSelect(void) {
-    // multi_select_dir can only hold one dir
-    strcpy(multi_select_dir_old, cwd);
-    if (strcmp(multi_select_dir_old, multi_select_dir) != 0)
-        FileOptions_ResetClipboard();
-
-    char path[512];
     File *file = Dirbrowse_GetFileIndex(position);
-    strcpy(path, cwd);
-    strcpy(path + strlen(path), file->name);
-    strcpy(multi_select_dir, cwd);
+    char path[512];
+    if (!file || !Listing_MakePath(path, cwd, file->name))
+        return;
 
-    if (!multi_select[position]) {
-        multi_select[position] = true;
-        multi_select_indices[position] = multi_select_index; // Store the index in the position
-        Utils_AppendArr(multi_select_paths[multi_select_index], path, multi_select_index);
-        multi_select_index += 1;
-    } else {
-        multi_select[position] = false;
-        strcpy(multi_select_paths[multi_select_indices[position]], "");
-        multi_select_indices[position] = -1;
+    if (strcmp(cwd, multi_select_dir))
+        FileOptions_ResetClipboard();
+    int index = Dirbrowse_SelectionIndex(file);
+    if (index >= 0) {
+        --multi_select_index;
+        memmove(multi_select_paths[index], multi_select_paths[multi_select_index], sizeof(multi_select_paths[0]));
+    } else if (multi_select_index < MAX_SELECTED) {
+        strcpy(multi_select_dir, cwd);
+        strcpy(multi_select_paths[multi_select_index++], path);
     }
-
-    Utils_SetMax(&multi_select_index, 0, 50);
-    Utils_SetMin(&multi_select_index, 50, 0);
 }
 
 static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
     if (input & KEY_MINUS) {
-        if (MENU_DEFAULT_STATE == MENU_STATE_MENUBAR)
-            MENU_DEFAULT_STATE = MENU_STATE_HOME;
-        else {
-            menubar_x = -400;
-            MENU_DEFAULT_STATE = MENU_STATE_MENUBAR;
-        }
+        menubar_x = -400;
+        MENU_DEFAULT_STATE = MENU_STATE_MENUBAR;
+        return;
     }
 
-    if (fileCount >= 0) {
-        if (input & KEY_DUP)
+    if (listing.count) {
+        if (input & KEY_UP)
             position--;
-        else if (input & KEY_DDOWN)
+        else if (input & KEY_DOWN)
             position++;
-
-        if ((Input_KeysHeld() & KEY_RSTICK_UP) || (Input_KeysHeld() & KEY_LSTICK_UP)) {
-            wait(5);
-            position--;
-        } else if ((Input_KeysHeld() & KEY_RSTICK_DOWN) || (Input_KeysHeld() & KEY_LSTICK_DOWN)) {
-            wait(5);
-            position++;
-        }
-
-        Utils_SetMax(&position, 0, ((strcmp(cwd, ROOT_PATH) == 0 ? (fileCount - 1) : fileCount)));
-        Utils_SetMin(&position, ((strcmp(cwd, ROOT_PATH) == 0 ? (fileCount - 1) : fileCount)), 0);
-
+        Utils_SetMax(&position, 0, listing.count - 1);
+        Utils_SetMin(&position, listing.count - 1, 0);
         if (input & KEY_LEFT)
             position = 0;
         else if (input & KEY_RIGHT)
-            position = ((strcmp(cwd, ROOT_PATH) == 0 ? (fileCount - 1) : fileCount));
-
-        // Open options
-        if (input & KEY_X) {
-            if (MENU_DEFAULT_STATE == MENU_STATE_OPTIONS)
-                MENU_DEFAULT_STATE = MENU_STATE_HOME;
-            else
-                MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
-        }
-
-        if (input & KEY_Y)
-            Menu_HandleMultiSelect();
-
-        if (input & KEY_A) {
-            wait(5);
-            Dirbrowse_OpenFile();
-        } else if ((strcmp(cwd, ROOT_PATH) != 0) && (input & KEY_B)) {
-            wait(5);
-            Dirbrowse_Navigate(true);
-            Dirbrowse_PopulateFiles(true);
-        }
+            position = listing.count - 1;
     }
+    if (input & KEY_X)
+        MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
+    else if (input & KEY_Y)
+        Menu_HandleMultiSelect();
+    else if (input & KEY_A)
+        Dirbrowse_OpenFile();
+    else if (input & KEY_B)
+        Dirbrowse_Navigate(true);
+    if (input)
+        return;
 
     if (touchInfo.state == TouchStart && tapped_inside(touchInfo, 0, 140, 1280, 720))
-        initialPosition = (position == 0) ? 7 : position;
+        initialPosition = SDL_max(position, FILES_PER_PAGE - 1);
     else if (touchInfo.state == TouchMoving && touchInfo.tapType == TapNone && tapped_inside(touchInfo, 0, 140, 1280, 720)) {
-        int lastPosition = ((strcmp(cwd, ROOT_PATH) == 0 ? (fileCount - 1) : fileCount));
+        int lastPosition = listing.count - 1;
         if (lastPosition < 8)
             return;
         position = initialPosition + floor(((double) touchInfo.firstTouch.py - (double) touchInfo.prevTouch.py) / 73);
@@ -147,10 +114,7 @@ static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
             position = lastPosition;
     } else if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
         if (tapped_inside(touchInfo, (1260 - 64), 58, (1260 - 64) + 64, (58 + 64))) {
-            if (MENU_DEFAULT_STATE == MENU_STATE_OPTIONS)
-                MENU_DEFAULT_STATE = MENU_STATE_HOME;
-            else
-                MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
+            MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
         } else if (tapped_inside(touchInfo, 20, 66, 68, 114)) {
             menubar_x = -400;
             MENU_DEFAULT_STATE = MENU_STATE_MENUBAR;
@@ -160,14 +124,14 @@ static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
             if (position > 7)
                 tapped_selection += position - 7;
 
+            if (tapped_selection >= listing.count)
+                return;
             position = tapped_selection;
 
-            if ((touchInfo.firstTouch.px >= 0) && (touchInfo.firstTouch.px <= 80)) {
-                wait(1);
+            if (touchInfo.firstTouch.px <= 80) {
                 Menu_HandleMultiSelect();
             } else {
                 if ((strcmp(cwd, ROOT_PATH) != 0 && position == 0) || touchInfo.tapType == TapShort) {
-                    wait(1);
                     Dirbrowse_OpenFile();
                 } else if (touchInfo.tapType == TapLong)
                     MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
@@ -181,47 +145,60 @@ void Menu_Main(void) {
     Touch_Init(&touchInfo);
 
     Dirbrowse_PopulateFiles(false);
-    memset(multi_select, 0, sizeof(multi_select)); // Reset all multi selected items
-
-    uint64_t current_time = 0, last_time = 0;
-
+    Uint32 lastDraw = SDL_GetTicks(), nextRepeat = 0;
+    bool redraw = true;
     while (AppRunning()) {
-        last_time = current_time;
-        current_time = SDL_GetPerformanceCounter();
-        double delta_time = (double) ((current_time - last_time) * 1000 / SDL_GetPerformanceFrequency());
-
-        SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
-        SDL_RenderClear(RENDERER);
-        SDL_DrawRect(RENDERER, 0, 0, 1280, 40, config_dark_theme ? STATUS_BAR_DARK : STATUS_BAR_LIGHT); // Status bar
-        SDL_DrawRect(RENDERER, 0, 40, 1280, 100, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);   // Menu bar
-
-        StatusBar_DisplayTime();
-        Dirbrowse_DisplayFiles();
-
+        Uint32 now = SDL_GetTicks();
         Input_Update();
         Touch_Process(&touchInfo);
-        uint32_t kDown = Input_KeysDown();
-
-        if (kDown) {
-            if (MENU_DEFAULT_STATE == MENU_STATE_HOME)
-                Menu_ControlHome(kDown, touchInfo);
-            else if (MENU_DEFAULT_STATE == MENU_STATE_OPTIONS) {
-                Menu_DisplayOptions();
-                Menu_ControlOptions(kDown, touchInfo);
-            } else if (MENU_DEFAULT_STATE == MENU_STATE_PROPERTIES) {
-                Menu_DisplayProperties();
-                Menu_ControlProperties(kDown, touchInfo);
-            } else if (MENU_DEFAULT_STATE == MENU_STATE_DELETE_DIALOG) {
-                Menu_DisplayDeleteDialog();
-                Menu_ControlDeleteDialog(kDown, touchInfo);
-            } else if (MENU_DEFAULT_STATE == MENU_STATE_MENUBAR) {
-                Menu_DisplayMenuBar();
-                AnimateMenuBar(delta_time);
-                Menu_ControlMenuBar(kDown, touchInfo);
-            } else if (MENU_DEFAULT_STATE == MENU_STATE_SETTINGS)
-                Menu_DisplaySettings();
-
-            SDL_RenderPresent(RENDERER);
+        uint32_t input = Input_KeysDown();
+        uint32_t vertical = Input_KeysHeld() & (KEY_UP | KEY_DOWN);
+        if (input & (KEY_UP | KEY_DOWN))
+            nextRepeat = now + 320;
+        else if (vertical && MENU_DEFAULT_STATE == MENU_STATE_HOME && SDL_TICKS_PASSED(now, nextRepeat)) {
+            input |= vertical;
+            nextRepeat = now + 75;
         }
+
+        if (input || touchInfo.state != TouchNone) {
+            switch (MENU_DEFAULT_STATE) {
+                case MENU_STATE_HOME: Menu_ControlHome(input, touchInfo); break;
+                case MENU_STATE_OPTIONS: Menu_ControlOptions(input, touchInfo); break;
+                case MENU_STATE_PROPERTIES: Menu_ControlProperties(input, touchInfo); break;
+                case MENU_STATE_DELETE_DIALOG: Menu_ControlDeleteDialog(input, touchInfo); break;
+                case MENU_STATE_MENUBAR: Menu_ControlMenuBar(input, touchInfo); break;
+            }
+            redraw = true;
+        }
+        if (MENU_DEFAULT_STATE == MENU_STATE_SETTINGS) {
+            Menu_DisplaySettings();
+            Touch_Init(&touchInfo);
+            redraw = true;
+            continue;
+        }
+        if (MENU_DEFAULT_STATE == MENU_STATE_MENUBAR && menubar_x < 0) {
+            AnimateMenuBar(SDL_min(now - lastDraw, 17));
+            redraw = true;
+        }
+
+        // Keep polling input while idle. Refresh the clock and battery once a second.
+        if (!redraw && now - lastDraw < 1000) {
+            SDL_Delay(5);
+            continue;
+        }
+        lastDraw = now;
+        redraw = false;
+        SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
+        SDL_DrawRect(RENDERER, 0, 0, 1280, 40, config_dark_theme ? STATUS_BAR_DARK : STATUS_BAR_LIGHT);
+        SDL_DrawRect(RENDERER, 0, 40, 1280, 100, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);
+        StatusBar_DisplayTime();
+        Dirbrowse_DisplayFiles();
+        switch (MENU_DEFAULT_STATE) {
+            case MENU_STATE_OPTIONS: Menu_DisplayOptions(); break;
+            case MENU_STATE_PROPERTIES: Menu_DisplayProperties(); break;
+            case MENU_STATE_DELETE_DIALOG: Menu_DisplayDeleteDialog(); break;
+            case MENU_STATE_MENUBAR: Menu_DisplayMenuBar(); break;
+        }
+        SDL_RenderPresent(RENDERER);
     }
 }

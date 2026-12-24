@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+    -Iinclude tests/listing.c source/listing.c source/fs.c -o "$work/check"
+mkdir "$work/data"
+(cd "$work/data" && ../check)
+${CC:-cc} -std=gnu11 -g -fsanitize=address,undefined -Iinclude -Iinclude/minizip \
+    tests/archive.c source/minizip/*.c source/fs.c -lz -o "$work/archive"
+cd "$work/data"
+mkdir out
+python3 - <<'PY'
+from zipfile import ZipFile, ZIP_DEFLATED
+with ZipFile("good.zip", "w", compression=ZIP_DEFLATED) as archive:
+    archive.writestr("empty/", "")
+    archive.writestr("sub/dir/test", "123" * 50000)
+    for i in range(100):
+        archive.writestr(f"sub/{i}", "sample")
+with ZipFile("bad.zip", "w") as archive:
+    archive.writestr("../outside", "sample")
+PY
+../archive

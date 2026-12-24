@@ -10,27 +10,29 @@ static uint8_t battStatus = 0;
 
 void Input_Update() {
     VPADStatus vpad;
-    VPADReadError vpad_e;
+    VPADReadError vpad_e = VPAD_READ_NO_SAMPLES;
 
-    VPADRead(VPAD_CHAN_0, &vpad, 1, &vpad_e);
-    if (vpad_e == VPAD_READ_SUCCESS) {
+    kDown = kUp = 0;
+    if (VPADRead(VPAD_CHAN_0, &vpad, 1, &vpad_e) > 0 && vpad_e == VPAD_READ_SUCCESS) {
         kHeld = vpad.hold;
         kDown = vpad.trigger;
         kUp = vpad.release;
         battStatus = vpad.battery;
 
         VPADTouchData tpdata;
-        VPADGetTPCalibratedPoint(VPAD_CHAN_0, &tpdata, &vpad.tpNormal);
+        VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_1280X720, &tpdata, &vpad.tpNormal);
 
         if (tpdata.touched) {
-            tHeld = 1;
-            if (!(tpdata.validity & VPAD_INVALID_X) && (abs(tPosX - tpdata.x) > TOUCH_PRECISION))
+            if (!(tpdata.validity & VPAD_INVALID_X) && (!tHeld || abs((int)tPosX - tpdata.x) > TOUCH_PRECISION))
                 tPosX = tpdata.x;
-            if (!(tpdata.validity & VPAD_INVALID_Y) && (abs(tPosY - tpdata.y) > TOUCH_PRECISION))
+            if (!(tpdata.validity & VPAD_INVALID_Y) && (!tHeld || abs((int)tPosY - tpdata.y) > TOUCH_PRECISION))
                 tPosY = tpdata.y;
+            tHeld = 1;
         } else {
             tHeld = 0;
         }
+    } else if (vpad_e == VPAD_READ_INVALID_CONTROLLER) {
+        kHeld = tHeld = 0;
     }
 }
 

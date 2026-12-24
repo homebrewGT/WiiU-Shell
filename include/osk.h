@@ -1,8 +1,5 @@
 #pragma once
 
-#define MAX_Y 4
-#define MAX_X 9
+#include <stdbool.h>
 
-extern char osk_buffer[256];
-
-void OSK_Display(char *title, char *msg);
+bool OSK_Display(const char *title, const char *initial, char result[256]);

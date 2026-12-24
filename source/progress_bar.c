@@ -4,9 +4,14 @@
 #include "config.h"
 #include "textures.h"
 
-void ProgressBar_DisplayProgress(char *msg, char *src, uint32_t offset, uint32_t size) {
+void ProgressBar_DisplayProgress(const char *msg, const char *src, uint32_t offset, uint32_t size) {
+    static Uint32 lastDraw;
+    Uint32 now = SDL_GetTicks();
+    if (!size || now - lastDraw < 80)
+        return;
+    lastDraw = now;
     int text_width = 0;
-    text_width = FC_GetWidth(Roboto, src);
+    text_width = FC_GetWidth(Roboto, "%s", src);
 
     int width = 0, height = 0;
     SDL_QueryTexture(config_dark_theme ? dialog_dark : dialog, NULL, NULL, &width, &height);

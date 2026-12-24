@@ -8,6 +8,10 @@ endif
 
 TOPDIR ?= $(CURDIR)
 
+APP_NAME := WiiU-Shell
+APP_SHORTNAME := WiiU-Shell
+APP_ICON := $(TOPDIR)/romfs/res/drawable/ic_fso_folder.png
+
 include $(DEVKITPRO)/wut/share/wut_rules
 
 #-------------------------------------------------------------------------------
@@ -120,7 +124,7 @@ $(BUILD):
 #-------------------------------------------------------------------------------
 clean:
 	@echo clean ...
-	@rm -fr $(BUILD) $(TARGET).rpx $(TARGET).elf
+	@rm -fr $(BUILD) $(TARGET).rpx $(TARGET).elf $(TARGET).wuhb
 
 #-------------------------------------------------------------------------------
 else
@@ -131,7 +135,9 @@ DEPENDS	:=	$(OFILES:.o=.d)
 #-------------------------------------------------------------------------------
 # main targets
 #-------------------------------------------------------------------------------
-all	:	$(OUTPUT).rpx
+all	:	$(OUTPUT).wuhb
+
+$(OUTPUT).wuhb : $(OUTPUT).rpx
 
 $(OUTPUT).rpx	:	$(OUTPUT).elf
 $(OUTPUT).elf	:	$(OFILES)
