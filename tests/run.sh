@@ -23,6 +23,17 @@ if [ -n "${TEST_SDL_FLAGS:-}" ]; then
     mkdir "$work/threaded"
     (cd "$work/threaded" && ../worker)
 fi
+# Render text offscreen and check the actual pixels against the UI bounds.
+if [ -z "${TEST_LAYOUT_FLAGS:-}" ] && command -v pkg-config >/dev/null &&
+   pkg-config --exists sdl2 SDL2_ttf SDL2_image SDL2_mixer SDL2_gfx; then
+    TEST_LAYOUT_FLAGS=$(pkg-config --cflags --libs sdl2 SDL2_ttf SDL2_image SDL2_mixer SDL2_gfx)
+fi
+if [ -n "${TEST_LAYOUT_FLAGS:-}" ]; then
+    ${CC:-cc} -std=gnu11 -g -fsanitize=address,undefined -ffunction-sections -Wl,--gc-sections \
+        -Iinclude tests/layout.c source/SDL_helper.c source/SDL_FontCache.c \
+        $TEST_LAYOUT_FLAGS -lm -o "$work/layout"
+    "$work/layout"
+fi
 mkdir "$work/tree"
 (cd "$work/tree" && ../scan)
 mkdir "$work/data"

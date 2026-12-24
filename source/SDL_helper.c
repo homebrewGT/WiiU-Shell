@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <string.h>
 #include "SDL_helper.h"
 #include "common.h"
 
@@ -65,18 +67,31 @@ void SDL_DrawImageScale(SDL_Renderer *renderer, SDL_Texture *texture, int x, int
     SDL_RenderCopy(renderer, texture, NULL, &position);
 }
 
-// Keep the right end of paths visible and never split a UTF-8 codepoint.
-static void shorten(char label[520], const char *text, int length, int keep, bool keepEnd) {
-    if (keepEnd) {
-        const char *suffix = text + length - keep;
-        while ((*suffix & 0xc0) == 0x80)
-            ++suffix;
-        snprintf(label, 520, "...%s", suffix);
-    } else {
-        while (keep && (text[keep] & 0xc0) == 0x80)
-            --keep;
-        snprintf(label, 520, "%.*s...", keep, text);
+// Round the byte count down to a UTF-8 boundary before measuring or drawing.
+static int shorten(char label[520], const char *text, int length, int keep,
+                   bool keepEnd, const char *marker) {
+    while (keep && (text[keepEnd ? length - keep : keep] & 0xc0) == 0x80)
+        --keep;
+    if (keepEnd)
+        snprintf(label, 520, "%s%s", marker, text + length - keep);
+    else
+        snprintf(label, 520, "%.*s%s", keep, text, marker);
+    return keep;
+}
+
+static int fitLabel(FC_Font *font, char label[520], const char *text, int width,
+                    bool keepEnd, const char *marker) {
+    int length = strlen(text);
+    int low = 0, high = SDL_min(length, 512);
+    while (low < high) {
+        int mid = (low + high + 1) / 2;
+        shorten(label, text, length, mid, keepEnd, marker);
+        if (FC_GetWidth(font, "%s", label) <= width)
+            low = mid;
+        else
+            high = mid - 1;
     }
+    return shorten(label, text, length, low, keepEnd, marker);
 }
 
 void SDL_DrawLabel(FC_Font *font, int x, int y, int width, SDL_Color colour, const char *text, bool keepEnd) {
@@ -84,17 +99,35 @@ void SDL_DrawLabel(FC_Font *font, int x, int y, int width, SDL_Color colour, con
         SDL_DrawText(RENDERER, font, x, y, colour, text);
         return;
     }
+    if (FC_GetWidth(font, "...") > width)
+        return;
     char label[520];
-    int length = strlen(text);
-    int low = 0, high = SDL_min(length, 512);
-    while (low < high) {
-        int mid = (low + high + 1) / 2;
-        shorten(label, text, length, mid, keepEnd);
-        if (FC_GetWidth(font, "%s", label) <= width)
-            low = mid;
-        else
-            high = mid - 1;
-    }
-    shorten(label, text, length, low, keepEnd);
+    fitLabel(font, label, text, width, keepEnd, "...");
     SDL_DrawText(RENDERER, font, x, y, colour, label);
+}
+
+void SDL_DrawWrappedPath(FC_Font *font, int x, int y, int width, int height, SDL_Color colour, const char *text) {
+    int lineHeight = FC_GetLineHeight(font);
+    int step = lineHeight + 2;
+    while (*text && height >= lineHeight) {
+        if (height < step + lineHeight || FC_GetWidth(font, "%s", text) <= width) {
+            SDL_DrawLabel(font, x, y, width, colour, text, true);
+            return;
+        }
+        char line[520];
+        int used = fitLabel(font, line, text, width, false, "");
+        if (!used)
+            return;
+        // Prefer a folder boundary when it still leaves room for the tail.
+        char *slash = strrchr(line, '/');
+        if (slash && (slash - line + 1 >= used / 2 ||
+                      FC_GetWidth(font, "%s", text + (slash - line) + 1) <= width)) {
+            used = slash - line + 1;
+            line[used] = 0;
+        }
+        SDL_DrawText(RENDERER, font, x, y, colour, line);
+        text += used;
+        y += step;
+        height -= step;
+    }
 }

@@ -99,7 +99,7 @@ void Menu_PlayMusic(char *path) {
 
         SDL_DrawImage(RENDERER, icon_back, 40, 66);
 
-        SDL_DrawText(RENDERER, Roboto_large, 128, 40 + ((100 - title_height) / 2), WHITE, listing.items[selection].name); // Audio filename
+        SDL_DrawLabel(Roboto_large, 128, 40 + ((100 - title_height) / 2), 1132, WHITE, listing.items[selection].name, false);
 
         SDL_DrawRect(RENDERER, 0, 141, 560, 560, MUSIC_GENRE_COLOUR); // Draw album art background
         SDL_DrawImage(RENDERER, default_artwork, 0, 141);             // Default album art

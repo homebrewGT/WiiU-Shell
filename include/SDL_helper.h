@@ -34,3 +34,4 @@ void SDL_LoadImageBuf(SDL_Renderer *renderer, SDL_Texture **texture, void *mem, 
 void SDL_DrawImage(SDL_Renderer *renderer, SDL_Texture *texture, int x, int y);
 void SDL_DrawImageScale(SDL_Renderer *renderer, SDL_Texture *texture, int x, int y, int w, int h);
 void SDL_DrawLabel(FC_Font *font, int x, int y, int width, SDL_Color colour, const char *text, bool keepEnd);
+void SDL_DrawWrappedPath(FC_Font *font, int x, int y, int width, int height, SDL_Color colour, const char *text);

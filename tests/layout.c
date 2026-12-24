@@ -1,0 +1,70 @@
+// Run against SDL's software renderer. The console substitutes its shared font.
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "SDL_helper.h"
+#include "common.h"
+
+SDL_Renderer *RENDERER;
+void debugPrintf(const char *fmt, ...) { (void)fmt; }
+static SDL_Surface *surface;
+static FC_Font *font;
+
+static void checkBounds(int x, int y, int w, int h, bool twoLines) {
+    SDL_RenderPresent(RENDERER);
+    int first = surface->h, last = -1;
+    for (int row = 0; row < surface->h; ++row) {
+        Uint32 *pixels = (Uint32 *)((Uint8 *)surface->pixels + row * surface->pitch);
+        for (int col = 0; col < surface->w; ++col) {
+            if (!(pixels[col] & 0x00ffffff))
+                continue;
+            assert(col >= x && col < x + w && row >= y && row < y + h);
+            first = SDL_min(first, row);
+            last = row;
+        }
+    }
+    assert(last >= first);
+    if (twoLines)
+        assert(last - first >= FC_GetLineHeight(font));
+    SDL_ClearScreen(RENDERER, BLACK);
+}
+
+int main(void) {
+    assert(!SDL_Init(0) && !TTF_Init());
+    surface = SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_ARGB8888);
+    assert(surface);
+    RENDERER = SDL_CreateSoftwareRenderer(surface);
+    assert(RENDERER);
+    font = FC_CreateFont();
+    assert(font && FC_LoadFont(font, RENDERER, "romfs/res/Roboto-Regular.ttf", 20, WHITE, TTF_STYLE_NORMAL));
+    SDL_ClearScreen(RENDERER, BLACK);
+    const char *name = "2026-12-24_14.43.58.816_TV.png";
+    const char *parent = "/vol/external01/wiiu/screenshots/000500001010EC00 (MARIO KART 8)/";
+    SDL_DrawLabel(font, 292, 166, 936, WHITE, name, false);
+    checkBounds(292, 166, 936, 58, false);
+    SDL_DrawWrappedPath(font, 292, 216, 936, 58, WHITE, parent);
+    checkBounds(292, 216, 936, 58, false);
+    // Constrain the same path so even a narrow host font needs a line break.
+    SDL_DrawWrappedPath(font, 292, 216, 430, 58, WHITE, parent);
+    checkBounds(292, 216, 430, 58, true);
+    char path[512];
+    memset(path, 'W', sizeof(path) - 1);
+    path[511] = 0;
+    SDL_DrawWrappedPath(font, 52, 164, 1176, 460, WHITE, path);
+    checkBounds(52, 164, 1176, 460, true);
+    SDL_DrawWrappedPath(font, 292, 216, 936, 58, WHITE, path);
+    checkBounds(292, 216, 936, 58, true);
+    for (int i = 0; i < 510; i += 6)
+        memcpy(path + i, "é%界", 6);
+    path[510] = 0;
+    SDL_DrawLabel(font, 110, 54, 610, WHITE, path, true);
+    checkBounds(110, 54, 610, 58, false);
+    SDL_DrawLabel(font, 170, 160, 920, WHITE, path, false);
+    checkBounds(170, 160, 920, 58, false);
+    FC_FreeFont(font);
+    SDL_DestroyRenderer(RENDERER);
+    SDL_FreeSurface(surface);
+    TTF_Quit();
+    SDL_Quit();
+    puts("Text layout bounds passed");
+}

@@ -178,21 +178,10 @@ static void formatTime(char out[32], time_t timestamp) {
 static void field(int row, const char *label, const char *value) {
     int y = 166 + row * 61;
     SDL_DrawText(RENDERER, Roboto, 52, y, secondary(), label);
-    SDL_DrawLabel(Roboto, 292, y, 936, primary(), value, row == 1);
-}
-
-static void drawPath(const char *path) {
-    // The entire 511-byte path fits in the view even with wide glyphs.
-    int y = 175;
-    while (*path) {
-        char line[41];
-        size_t len = SDL_utf8strlcpy(line, path, sizeof(line));
-        if (!len)
-            break;
-        SDL_DrawText(RENDERER, Roboto_small, 52, y, primary(), line);
-        path += len;
-        y += 33;
-    }
+    if (row < 2 && FC_GetWidth(Roboto, "%s", value) > 936)
+        SDL_DrawWrappedPath(Roboto_small, 292, y - 11, 936, 58, primary(), value);
+    else
+        SDL_DrawLabel(Roboto, 292, y, 936, primary(), value, row == 1);
 }
 
 void Menu_Properties(void) {
@@ -253,7 +242,8 @@ void Menu_Properties(void) {
         }
         header(file->isDir ? "Folder properties" : "File properties", fullPath ? "X   Details" : "X   Full path");
         if (fullPath)
-            drawPath(fits ? path : "Path exceeds the browser limit");
+            SDL_DrawWrappedPath(Roboto_small, 52, 164, 1176, FOOTER_Y - 184, primary(),
+                                fits ? path : "Path exceeds the browser limit");
         else {
             char size[32], total[96], counts[96], mode[64];
             Utils_GetSizeString(size, scan.bytes);

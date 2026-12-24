@@ -112,16 +112,18 @@ void Dirbrowse_DisplayFiles(void) {
         SDL_DrawImage(RENDERER, check, 20, y + 16);
         SDL_DrawImageScale(RENDERER, fileIcon(file), 80, y + 1, 72, 72);
 
+        int nameRight = 1260;
         if (!file->isDir) {
             char size[16];
             Utils_GetSizeString(size, file->size);
             int width = FC_GetWidth(Roboto_small, "%s", size);
+            nameRight -= width + 24;
             SDL_DrawText(RENDERER, Roboto_small, 1260 - width, y + 40, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, size);
         }
-        char label[64];
-        SDL_utf8strlcpy(label, !strcmp(file->name, "..") ? "Parent folder" : file->name, sizeof(label));
-        int height = FC_GetHeight(Roboto, "%s", label);
-        SDL_DrawText(RENDERER, Roboto, 170, y + (73 - height) / 2, config_dark_theme ? WHITE : BLACK, label);
+        const char *label = !strcmp(file->name, "..") ? "Parent folder" : file->name;
+        int height = FC_GetLineHeight(Roboto);
+        SDL_DrawLabel(Roboto, 170, y + (73 - height) / 2, nameRight - 170,
+                      config_dark_theme ? WHITE : BLACK, label, false);
     }
 }
 
