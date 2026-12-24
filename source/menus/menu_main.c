@@ -1,5 +1,4 @@
 #include <math.h>
-#include <whb/proc.h>
 
 #include "SDL_helper.h"
 #include "common.h"
@@ -18,6 +17,13 @@
 
 #define MENUBAR_X_BOUNDARY 0
 static float menubar_x = -400.0;
+static bool exitSelected;
+
+static void openMenuBar(void) {
+    menubar_x = -400;
+    exitSelected = false;
+    MENU_DEFAULT_STATE = MENU_STATE_MENUBAR;
+}
 
 static void AnimateMenuBar(float delta_time) {
     menubar_x += 4000.0f * (delta_time * 0.001);
@@ -27,16 +33,29 @@ static void AnimateMenuBar(float delta_time) {
 }
 
 static void Menu_ControlMenuBar(uint32_t input, TouchInfo touchInfo) {
-    if (input & KEY_A)
-        MENU_DEFAULT_STATE = MENU_STATE_SETTINGS;
-
-    if ((input & KEY_MINUS) || (input & KEY_B))
+    if (input & (KEY_MINUS | KEY_B)) {
         MENU_DEFAULT_STATE = MENU_STATE_HOME;
+        return;
+    }
+    if (input & (KEY_UP | KEY_DOWN))
+        exitSelected = !exitSelected;
 
-    if ((touchInfo.state == TouchEnded) && (touchInfo.tapType != TapNone)) {
-        if (touchInfo.firstTouch.px >= menubar_x + 400)
+    bool activate = input & KEY_A;
+    if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
+        if (touchInfo.firstTouch.px >= menubar_x + 400) {
             MENU_DEFAULT_STATE = MENU_STATE_HOME;
-        else if (tapped_inside(touchInfo, menubar_x + 20, 630, menubar_x + 80, 710))
+            return;
+        }
+        if (tapped_inside(touchInfo, menubar_x + 10, 540, menubar_x + 390, 709)) {
+            exitSelected = touchInfo.firstTouch.py >= 625;
+            activate = true;
+        }
+    }
+    if (activate) {
+        if (exitSelected) {
+            MENU_DEFAULT_STATE = MENU_STATE_HOME;
+            App_RequestExit();
+        } else
             MENU_DEFAULT_STATE = MENU_STATE_SETTINGS;
     }
 }
@@ -49,8 +68,20 @@ static void Menu_DisplayMenuBar(void) {
     SDL_DrawImage(RENDERER, config_dark_theme ? icon_sd_dark : icon_sd, menubar_x + 20, 254);
     SDL_DrawText(RENDERER, Roboto, menubar_x + 100, 254, config_dark_theme ? WHITE : BLACK, "External storage");
     SDL_DrawText(RENDERER, Roboto_small, menubar_x + 100, 284, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, "sdmc");
-    SDL_DrawRect(RENDERER, menubar_x + 10, 630, 80, 80, config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
-    SDL_DrawImage(RENDERER, config_dark_theme ? icon_settings_dark : icon_settings, menubar_x + 20, 640);
+    SDL_Color ink = config_dark_theme ? WHITE : BLACK;
+    SDL_DrawRect(RENDERER, menubar_x + 10, exitSelected ? 625 : 540, 380, 85,
+                 config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
+    SDL_DrawImage(RENDERER, config_dark_theme ? icon_settings_dark : icon_settings, menubar_x + 20, 550);
+    SDL_DrawText(RENDERER, Roboto, menubar_x + 100, 582 - FC_GetLineHeight(Roboto) / 2, ink, "Settings");
+    SDL_DrawText(RENDERER, Roboto, menubar_x + 100, 667 - FC_GetLineHeight(Roboto) / 2, ink, "Exit");
+    // Door and arrow, aligned with the Settings icon.
+    int x = (int)menubar_x + 32;
+    SDL_DrawRect(RENDERER, x, 647, 4, 40, ink);
+    SDL_DrawRect(RENDERER, x, 647, 22, 4, ink);
+    SDL_DrawRect(RENDERER, x, 683, 22, 4, ink);
+    SDL_DrawRect(RENDERER, x + 12, 665, 32, 4, ink);
+    thickLineRGBA(RENDERER, x + 32, 655, x + 44, 667, 4, ink.r, ink.g, ink.b, 255);
+    thickLineRGBA(RENDERER, x + 32, 679, x + 44, 667, 4, ink.r, ink.g, ink.b, 255);
 }
 
 static void Menu_HandleMultiSelect(void) {
@@ -84,8 +115,7 @@ static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
         return;
     }
     if (input & KEY_MINUS) {
-        menubar_x = -400;
-        MENU_DEFAULT_STATE = MENU_STATE_MENUBAR;
+        openMenuBar();
         return;
     }
 
@@ -128,8 +158,7 @@ static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
         if (tapped_inside(touchInfo, (1260 - 64), 58, (1260 - 64) + 64, (58 + 64))) {
             MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
         } else if (tapped_inside(touchInfo, 20, 66, 68, 114)) {
-            menubar_x = -400;
-            MENU_DEFAULT_STATE = MENU_STATE_MENUBAR;
+            openMenuBar();
         } else if (touchInfo.firstTouch.py >= 140) {
             int tapped_selection = floor(((double) touchInfo.firstTouch.py - 140) / 73);
 

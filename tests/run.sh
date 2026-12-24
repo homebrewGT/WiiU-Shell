@@ -10,6 +10,10 @@ ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
     -Iinclude tests/transfers.c source/clipboard.c source/fs.c source/listing.c \
     -Wl,--wrap=rename -o "$work/transfers"
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+    -Iinclude tests/text_reader.c source/text_reader.c -o "$work/reader"
+mkdir "$work/text"
+(cd "$work/text" && ../reader)
 mkdir "$work/files"
 (cd "$work/files" && ../transfers)
 # Use host SDL2 where available to exercise the worker and UI cancellation.

@@ -6,6 +6,7 @@
 #include "input_helper.h"
 #include "menu_gallery.h"
 #include "menu_music.h"
+#include "menu_text.h"
 #include "menu_options.h"
 #include "state.h"
 #include "textures.h"
@@ -138,7 +139,9 @@ void Dirbrowse_OpenFile(void) {
     char path[512];
     if (!Listing_MakePath(path, cwd, file->name))
         return;
-    if (file->kind == FILE_IMAGE)
+    if (file->kind == FILE_TEXT)
+        Menu_ReadText(path);
+    else if (file->kind == FILE_IMAGE)
         Gallery_DisplayImage(path);
     else if (file->kind == FILE_ZIP) {
         Archive_ExtractZip(path, cwd);

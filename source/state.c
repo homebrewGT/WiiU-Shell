@@ -3,6 +3,7 @@
 #include <coreinit/foreground.h>
 #include <proc_ui/procui.h>
 #include <whb/proc.h>
+#include <sysapp/launch.h>
 
 #include "common.h"
 #include "state.h"
@@ -11,6 +12,15 @@ static bool aroma, exiting;
 
 bool isAroma(void) {
     return aroma;
+}
+
+void App_RequestExit(void) {
+    // Keep pumping ProcUI until the OS releases the application. WHB handles
+    // relaunching Homebrew Launcher during its normal shutdown.
+    if (aroma)
+        SYSLaunchMenu();
+    else
+        WHBProcStopRunning();
 }
 
 bool AppRunning(void) {
