@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.5.0-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.6.0-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -27,6 +27,13 @@ The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
 
+## New in 1.6.0-test
+
+- The [storage analyzer](#storage-analyzer) saves the last complete analysis. It checks the index before reusing results. Press **X** for a full rescan and a comparison with the previous file count and size.
+- **Actions** now shows the item name or marked count, a two-column grid with icons and descriptions, a distinct Delete action and a fixed footer. Copy, Move and the separate delete confirmation keep their previous behavior.
+- The first launch shows a two-page GamePad guide. Use **A** for Next or Done, **L** for Previous and **B** to close early. Reopen it under **Minus → Settings → GamePad controls**. The app stores the dismissal in the existing configuration file.
+- Original GamePad-style button graphics identify shortcuts throughout the browser, Actions, dialogs, transfer progress, search, bookmarks, analyzer, settings, image viewer, audio player, text reader and editor. The [vector artwork](assets/controls.svg) and [runtime sprite sheet](romfs/res/drawable/controls.png) are included in the source.
+
 ## New in 1.5.0-test
 
 - Press **L** to [browse two folders side by side](#dual-panel-navigation). Copy and Move switch focus to the other panel. Check the destination and press **R** to paste.
@@ -43,7 +50,7 @@ About** to check the version, developers and license.
 - See the amount copied, percentage, average speed and estimated time remaining during longer transfers.
 - Check SD free space before copying. A low-space warning shows how much space the copy needs and how much is available.
 - Use **Y** or tap **Apply to all** to resolve repeated name conflicts in a single paste.
-- Open **Storage analyzer** from the sidebar to rank files and folders by size and find the 50 largest files in the current tree. Results stay in memory while the analyzer is open.
+- Open **Storage analyzer** from the sidebar to rank files and folders by size and find the 50 largest files in the current tree. Version 1.6 adds a persistent index.
 
 ## New in 1.3.0-test2
 
@@ -208,7 +215,7 @@ with or without a byte order mark, tabs and Windows, Unix or classic Mac
 line endings. Invalid UTF-8 bytes appear as question marks. Available glyphs
 depend on the Wii U system font.
 
-- Tap **Aa** to cycle through 16, 20, 25, 30, 36, 42 and 48 pt. Press **ZL**
+- Tap the **point size** between the shoulder buttons to cycle through 16, 20, 25, 30, 36, 42 and 48 pt. Press **ZL**
   to shrink or **ZR** to enlarge. The default is 25 pt. The reader keeps the visible match or current
   passage on screen. For a long file, press **B** during formatting to cancel
   and keep the previous size. Closing the reader saves the size in `config.cfg`.
@@ -273,9 +280,30 @@ unsaved edits.
 ## Storage analyzer
 
 Open the folder you want to measure, then choose **Minus → Storage analyzer**.
-Start at the SD root for a card-wide scan. The analyzer reads directory metadata
-on demand and writes no index or thumbnail cache. Press **B** or tap the back
+Start at the SD root for a card-wide scan. Press **B** or tap the back
 arrow to cancel a scan or leave the results.
+
+After a complete scan, Shell saves one index for the last folder analyzed in
+`sd:/wiiu/WiiU-Shell/usage.idx`. It contains paths, sizes, folder timestamps
+and summary data. It does not contain file contents or thumbnails. The index
+is excluded from the analysis and capped at 1 MiB. Installation can temporarily
+require room for a second copy. If the index is too large or the card is
+read-only, the report remains available in memory. Canceled or incomplete
+scans leave the previous index in place. Remove the file with Shell closed
+to forget the saved analysis.
+
+When you reopen that folder, Shell checks the immediate entries, remembered
+directory timestamps, sizes of the top files and available SD space and
+capacity when reported. A successful check displays **Saved results** and
+skips walking all files. A different folder, detected change, invalid index
+or file operation in Shell triggers a new analysis. An unrelated change to
+SD free space may also trigger one. For the same folder a complete rescan
+shows the net change in bytes and number of files.
+
+Pressing **X** or tapping **Rescan** forces a fresh scan. Use it after editing the SD card on
+another device if you need exact results. FAT32 can leave directory times
+unchanged when a nested file changes. A change outside the largest 50 files
+that does not change allocated space may pass the quick check.
 
 The overview ranks immediate children by size. Folder totals include nested
 files. Each bar shows the item's percentage of the file bytes measured under
@@ -356,6 +384,10 @@ the same files from other apps during a transfer.
 
 ## Images, audio and archives
 
+The gallery shows controls briefly. Tap the center of the picture to bring
+them back or hide them. The player shows shortcuts for playback, track
+navigation, shuffle, repeat and returning to the browser.
+
 - **Images** include PNG, JPG, GIF and BMP. Use **Left / Right**, **L / R** or
   tap the screen edges to change images. Hold **Up / Down** to zoom. **B** returns.
 - **Audio** includes OGG, WAV and MOD. Press **A** to pause or resume, **X**
@@ -393,6 +425,11 @@ and that a large directory can be entered and canceled. Try each sort order.
 Create a folder with spaces, cancel a rename, then confirm a rename with a percent
 sign. Verify the result after a restart. Check a copy against the original before
 trying Move or Delete. Host tests cannot verify GamePad input or SD timing.
+
+For 1.6, check that the guide appears once and opens again from Settings.
+Try the Actions grid with and without an item on the clipboard. Analyze a
+sample folder twice, then edit a file in it and open the analyzer again.
+Check the size difference and use **X** to force a fresh count.
 
 ## Developers and credits
 

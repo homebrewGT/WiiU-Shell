@@ -4,6 +4,7 @@
 #include "osk.h"
 #include "SDL_helper.h"
 #include "common.h"
+#include "controls.h"
 #include "config.h"
 #include "menu_text.h"
 #include "menu_editor.h"
@@ -41,8 +42,9 @@ static bool findProgress(uint32_t pos, uint32_t size, bool positioning) {
         drawTime = now;
         SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
         SDL_DrawTextf(RENDERER, Roboto, 340, 340, config_dark_theme ? WHITE : BLACK,
-                      "%s   %u%%     B   Cancel", positioning ? "Formatting text" : "Searching",
+                      "%s   %u%%", positioning ? "Formatting text" : "Searching",
                       (unsigned)((uint64_t)pos * 100 / size));
+        Pad_Hint(PAD_B, 790, 356, 270, Roboto, config_dark_theme ? WHITE : BLACK, "Cancel");
         SDL_RenderPresent(RENDERER);
     }
     return true;
@@ -116,14 +118,16 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
     } else
         SDL_DrawLabel(Roboto_large, 120, 90 - FC_GetLineHeight(Roboto_large) / 2, 480, WHITE, name, false);
     if (ok)
-        SDL_DrawText(RENDERER, Roboto, 640, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "A   Edit");
+        Pad_Hint(PAD_A, 632, 90, 152, Roboto, WHITE, "Edit");
     char sizeLabel[32];
-    snprintf(sizeLabel, sizeof(sizeLabel), "Aa   %d pt", config_text_points[config_text_size]);
-    SDL_DrawLabel(Roboto, 825, 90 - FC_GetLineHeight(Roboto) / 2, 214, WHITE, sizeLabel, false);
+    Pad_Draw(PAD_ZL, 827, 90, 36);
+    Pad_Draw(PAD_ZR, 1009, 90, 36);
+    snprintf(sizeLabel, sizeof(sizeLabel), "%d pt", config_text_points[config_text_size]);
+    SDL_DrawLabel(Roboto, 886, 90 - FC_GetLineHeight(Roboto) / 2, 96, WHITE, sizeLabel, false);
     if (ok && r->count)
-        SDL_DrawText(RENDERER, Roboto, 1100, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "+   Find");
+        Pad_Hint(PAD_PLUS, 1080, 90, 196, Roboto, WHITE, "Find");
     SDL_DrawRect(RENDERER, 0, FOOTER, 1280, 720 - FOOTER, panel);
-    SDL_DrawText(RENDERER, Roboto, 44, 682 - FC_GetLineHeight(Roboto) / 2, ink, "B   Back");
+    Pad_Hint(PAD_B, 34, 682, 161, Roboto, ink, "Back");
     if (search->editError)
         SDL_DrawLabel(Roboto_small, 224, 669, 1020, ink, search->editError, false);
     if (!ok || !r->count) {
@@ -148,18 +152,18 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
         }
         int y = 682 - FC_GetLineHeight(Roboto_small) / 2;
         if (search->query[0]) {
-            SDL_DrawLabel(Roboto_small, 218, y, 165, accent, "Y   Prev hit", false);
-            SDL_DrawLabel(Roboto_small, 405, y, 165, accent, "X   Next hit", false);
+            Pad_Hint(PAD_Y, 218, 682, 165, Roboto_small, accent, "Prev hit");
+            Pad_Hint(PAD_X, 405, 682, 165, Roboto_small, accent, "Next hit");
         } else
-            SDL_DrawLabel(Roboto_small, 224, y, 350, ink, "Up / Down   Scroll", false);
+            Pad_Hint(PAD_VERTICAL, 224, 682, 350, Roboto_small, ink, "Scroll");
         if (r->end == r->size)
             SDL_DrawText(RENDERER, Roboto_small, 592, y, ink, "End of file");
         else
             SDL_DrawTextf(RENDERER, Roboto_small, 592, y, ink, "%u%%",
                           (unsigned)((uint64_t)r->end * 100 / r->size));
         SDL_DrawRect(RENDERER, 0, FOOTER, (int)((uint64_t)r->end * 1280 / r->size), 4, accent);
-        SDL_DrawText(RENDERER, Roboto, 940, 682 - FC_GetLineHeight(Roboto) / 2, r->top ? accent : ink, "<  Prev");
-        SDL_DrawText(RENDERER, Roboto, 1116, 682 - FC_GetLineHeight(Roboto) / 2, r->end < r->size ? accent : ink, "Next  >");
+        Pad_Hint(PAD_L, 907, 682, 165, Roboto, r->top ? accent : ink, "Prev");
+        Pad_Hint(PAD_R, 1097, 682, 175, Roboto, r->end < r->size ? accent : ink, "Next");
     }
     SDL_RenderPresent(RENDERER);
 }
@@ -206,7 +210,11 @@ void Menu_ReadText(const char *path) {
             redraw = true;
             continue;
         }
-        bool cycle = tap && tapped_inside(touch, 785, 40, 1049, 139);
+        if (tap && tapped_inside(touch, 785, 40, 858, 139))
+            input |= KEY_ZL;
+        if (tap && tapped_inside(touch, 975, 40, 1049, 139))
+            input |= KEY_ZR;
+        bool cycle = tap && tapped_inside(touch, 859, 40, 974, 139);
         if (ok && (cycle || (input & (KEY_ZL | KEY_ZR)))) {
             int old = config_text_size;
             int size = cycle ? (old + 1) % TEXT_SIZE_COUNT :

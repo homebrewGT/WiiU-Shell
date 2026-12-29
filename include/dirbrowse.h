@@ -19,6 +19,7 @@ void Dirbrowse_CloseSplit(void);
 void Dirbrowse_SortPanels(void);
 
 int Dirbrowse_SelectionIndex(const File *file);
+bool Dirbrowse_ReloadActive(void);
 void Dirbrowse_PopulateFiles(bool clear);
 void Dirbrowse_DisplayFiles(void);
 File *Dirbrowse_GetFileIndex(int index);

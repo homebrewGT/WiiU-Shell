@@ -2,7 +2,7 @@
 <app version="1">
   <name>Wii U Shell Enhanced</name>
   <coder>Joel16, rw-r-r-0644, Xpl0itU, huma_dawii and OpenAI Codex</coder>
-  <version>1.5.0-test</version>
+  <version>1.6.0-test</version>
   <short_description>SD card file manager for Wii U</short_description>
   <long_description>An unofficial community edition based on WiiU-Shell and NX-Shell. Browse two folders side by side, transfer files, search, read and edit text with the GamePad. Licensed under GNU GPL v3.</long_description>
 </app>

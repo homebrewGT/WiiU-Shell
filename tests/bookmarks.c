@@ -19,6 +19,11 @@ int main(void) {
     assert(!mkdir(BASE, 0777));
     writeConfig("theme = 1\nsortBy = 3\n");
     assert(!Config_Load() && config_dark_theme && config_sort_by == 3 && config_text_size == TEXT_MEDIUM);
+    assert(!config_guide_seen);
+    config_guide_seen = true;
+    assert(!Config_Save(config_dark_theme, config_sort_by));
+    config_guide_seen = false;
+    assert(!Config_Load() && config_guide_seen && config_dark_theme && config_sort_by == 3);
     for (int old = 0; old <= 2; ++old) {
         char data[80];
         snprintf(data, sizeof(data), "theme = 1\nsortBy = 2\ntextSize = %d\n", old);

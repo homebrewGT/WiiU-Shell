@@ -7,6 +7,8 @@
 #include "config.h"
 #include "dirbrowse.h"
 #include "menu_settings.h"
+#include "menu_guide.h"
+#include "controls.h"
 #include "state.h"
 #include "status_bar.h"
 #include "textures.h"
@@ -87,11 +89,16 @@ static void Menu_DisplaySortSettings(void) {
 
         config_sort_by == 3 ? SDL_DrawImage(RENDERER, config_dark_theme ? icon_radio_dark_on : icon_radio_on, (1170 - radio_button_width), 371) : SDL_DrawImage(RENDERER, config_dark_theme ? icon_radio_dark_off : icon_radio_off, (1170 - radio_button_width), 371);
 
+        Pad_Hint(PAD_A, 845, 90, 224, Roboto, WHITE, "Choose");
+        Pad_Hint(PAD_B, 1080, 90, 186, Roboto, WHITE, "Back");
         SDL_RenderPresent(RENDERER);
 
         if (!waitForSettingsInput(&touchInfo))
             break;
         uint32_t kDown = Input_KeysDown();
+        if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
+            tapped_inside(touchInfo, 804, 40, 1279, 139))
+            kDown |= touchInfo.firstTouch.px >= 1060 ? KEY_B : KEY_A;
 
         if (kDown & KEY_B)
             break;
@@ -156,7 +163,7 @@ static void Menu_DisplayAbout(void) {
             SDL_DrawLabel(Roboto_small, 362, y, 870, ink, credits[i][1], false);
         }
         SDL_DrawRect(RENDERER, 0, 644, 1280, 76, panel);
-        SDL_DrawText(RENDERER, Roboto, 48, 682 - FC_GetLineHeight(Roboto) / 2, ink, "B   Back");
+        Pad_Hint(PAD_B, 48, 682, 220, Roboto, ink, "Back");
         SDL_RenderPresent(RENDERER);
         if (!waitForSettingsInput(&touch) || (Input_KeysDown() & (KEY_A | KEY_B)) ||
             (touch.state == TouchEnded && touch.tapType != TapNone &&
@@ -166,7 +173,7 @@ static void Menu_DisplayAbout(void) {
 }
 
 void Menu_DisplaySettings(void) {
-    int selection = 0, max_items = 2, height = 0;
+    int selection = 0, max_items = 3, height = 0;
     TouchInfo touchInfo;
     Touch_Init(&touchInfo);
 
@@ -177,7 +184,8 @@ void Menu_DisplaySettings(void) {
             {
                     "Sorting options",
                     "Dark theme",
-                    "About"};
+                    "About",
+                    "GamePad controls"};
 
     int toggle_button_width = 0, toggle_button_height = 0; //1180
     SDL_QueryTexture(icon_toggle_on, NULL, NULL, &toggle_button_width, &toggle_button_height);
@@ -214,11 +222,16 @@ void Menu_DisplaySettings(void) {
             }
         }
 
+        Pad_Hint(PAD_A, 845, 90, 224, Roboto, WHITE, "Choose");
+        Pad_Hint(PAD_B, 1080, 90, 186, Roboto, WHITE, "Back");
         SDL_RenderPresent(RENDERER);
 
         if (!waitForSettingsInput(&touchInfo))
             break;
         uint32_t kDown = Input_KeysDown();
+        if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
+            tapped_inside(touchInfo, 804, 40, 1279, 139))
+            kDown |= touchInfo.firstTouch.px >= 1060 ? KEY_B : KEY_A;
 
         if (kDown & KEY_B)
             break;
@@ -242,6 +255,9 @@ void Menu_DisplaySettings(void) {
                     break;
                 case 2:
                     Menu_DisplayAbout();
+                    break;
+                case 3:
+                    Menu_Guide();
                     break;
             }
         }
@@ -267,6 +283,9 @@ void Menu_DisplaySettings(void) {
                         break;
                     case 2:
                         Menu_DisplayAbout();
+                        break;
+                    case 3:
+                        Menu_Guide();
                         break;
                 }
 

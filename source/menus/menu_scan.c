@@ -4,6 +4,7 @@
 
 #include "SDL_helper.h"
 #include "common.h"
+#include "controls.h"
 #include "bookmarks.h"
 #include "config.h"
 #include "dirbrowse.h"
@@ -15,6 +16,8 @@
 #include "touch_helper.h"
 #include "tree_scan.h"
 #include "usage.h"
+#include "usage_cache.h"
+#include "storage.h"
 #include "utils.h"
 
 #define ROWS 7
@@ -26,14 +29,15 @@ static SDL_Color secondary(void) { return config_dark_theme ? TEXT_MIN_COLOUR_DA
 static SDL_Color highlight(void) { return config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT; }
 static SDL_Color accent(void) { return config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR; }
 
-static void header(const char *title, const char *action) {
+static void header(const char *title, PadButton key, const char *action) {
     SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
     SDL_DrawRect(RENDERER, 0, 0, 1280, 40, config_dark_theme ? STATUS_BAR_DARK : STATUS_BAR_LIGHT);
     SDL_DrawRect(RENDERER, 0, 40, 1280, 100, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);
     StatusBar_DisplayTime();
     SDL_DrawImage(RENDERER, icon_back, 40, 66);
     SDL_DrawLabel(Roboto_large, 120, 70, 890, WHITE, title, false);
-    SDL_DrawText(RENDERER, Roboto, 1050, 74, WHITE, action);
+    if (action)
+        Pad_Hint(key, 1032, 90, 241, Roboto, WHITE, action);
     SDL_DrawRect(RENDERER, 0, FOOTER_Y, 1280, 720 - FOOTER_Y, highlight());
 }
 
@@ -57,7 +61,7 @@ static bool updateScan(TreeScan *scan, Uint32 lastDraw) {
 static void drawSearch(const TreeScan *scan, int index, const char *query, bool failed) {
     char title[300];
     snprintf(title, sizeof(title), "Search   %s", query);
-    header(title, "+   Edit search");
+    header(title, PAD_PLUS, "Edit search");
     int first = index / ROWS * ROWS;
     if (!scan->count) {
         const char *message = scan->running ? "Searching folders..." :
@@ -87,9 +91,10 @@ static void drawSearch(const TreeScan *scan, int index, const char *query, bool 
                          scan->running ? progress : scan->skipped ? "Partial results" : "Results";
     SDL_DrawTextf(RENDERER, Roboto_small, 30, 669, primary(), "%s   %d / %d", status,
                   scan->count ? index + 1 : 0, scan->count);
-    SDL_DrawText(RENDERER, Roboto_small, 560, 669, primary(), "A   Show in folder       B   Back");
-    SDL_DrawText(RENDERER, Roboto, 1000, 666, accent(), "<  Prev");
-    SDL_DrawText(RENDERER, Roboto, 1154, 666, accent(), "Next  >");
+    Pad_Hint(PAD_A, 540, 682, 234, Roboto_small, primary(), "Show in folder");
+    Pad_Hint(PAD_B, 785, 682, 152, Roboto_small, primary(), "Back");
+    Pad_Hint(PAD_L, 969, 682, 145, Roboto_small, accent(), "Prev");
+    Pad_Hint(PAD_R, 1129, 682, 145, Roboto_small, accent(), "Next");
     SDL_RenderPresent(RENDERER);
 }
 
@@ -107,7 +112,7 @@ void Menu_Search(void) {
         Input_Update();
         Touch_Process(&touch);
         uint32_t input = Input_KeysDown();
-        if ((input & KEY_B) || tapped(touch, 0, 40, 114, 139))
+        if ((input & KEY_B) || tapped(touch, 0, 40, 114, 139) || tapped(touch, 773, FOOTER_Y, 958, 719))
             break;
         if ((input & KEY_PLUS) || tapped(touch, 1020, 40, 1280, 139)) {
             char edited[256];
@@ -141,7 +146,7 @@ void Menu_Search(void) {
                 index += ROWS;
             index = SDL_clamp(index, 0, scan.count - 1);
 
-            bool reveal = (input & KEY_A) != 0;
+            bool reveal = (input & KEY_A) || tapped(touch, 527, FOOTER_Y, 772, 719);
             if (tapped(touch, 0, 140, 1280, FOOTER_Y - 1)) {
                 int row = index / ROWS * ROWS + (touch.firstTouch.py - 140) / ROW_H;
                 if (row < scan.count) {
@@ -171,9 +176,9 @@ void Menu_Search(void) {
 }
 
 static void drawBookmarks(const Bookmarks *list, int index, const char *message) {
-    header("Folder bookmarks", "Y   Add here");
+    header("Folder bookmarks", PAD_Y, "Add here");
     if (!list->count) {
-        SDL_DrawLabel(Roboto, 48, 195, 1170, primary(), "Press Y or tap Add here to bookmark this folder.", false);
+        SDL_DrawLabel(Roboto, 48, 195, 1170, primary(), "Choose Add here to bookmark this folder.", false);
         SDL_DrawLabel(Roboto_small, 48, 248, 1170, secondary(), cwd, true);
     }
     int first = index / ROWS * ROWS;
@@ -189,12 +194,17 @@ static void drawBookmarks(const Bookmarks *list, int index, const char *message)
         SDL_DrawLabel(Roboto, 106, y + 4, 1140, primary(), name, false);
         SDL_DrawLabel(Roboto_small, 106, y + 39, 1140, secondary(), list->paths[i], true);
     }
-    SDL_DrawLabel(Roboto_small, 28, 669, 520, primary(), message ? message : "A   Open folder       B   Back", false);
+    if (message)
+        SDL_DrawLabel(Roboto_small, 28, 669, 520, primary(), message, false);
+    else {
+        Pad_Hint(PAD_A, 28, 682, 233, Roboto_small, primary(), "Open folder");
+        Pad_Hint(PAD_B, 280, 682, 175, Roboto_small, primary(), "Back");
+    }
     if (list->count) {
-        SDL_DrawLabel(Roboto_small, 586, 669, 218, accent(), "X   Remove", false);
+        Pad_Hint(PAD_X, 586, 682, 218, Roboto_small, accent(), "Remove");
         SDL_DrawTextf(RENDERER, Roboto_small, 807, 669, primary(), "%d / %d", index + 1, list->count);
-        SDL_DrawText(RENDERER, Roboto, 1000, 666, accent(), "<  Prev");
-        SDL_DrawText(RENDERER, Roboto, 1154, 666, accent(), "Next  >");
+        Pad_Hint(PAD_L, 969, 682, 145, Roboto_small, accent(), "Prev");
+        Pad_Hint(PAD_R, 1129, 682, 145, Roboto_small, accent(), "Next");
     }
     SDL_RenderPresent(RENDERER);
 }
@@ -238,8 +248,11 @@ void Menu_Bookmarks(void) {
         Input_Update();
         Touch_Process(&touch);
         uint32_t input = Input_KeysDown();
-        if (input & (KEY_B | KEY_MINUS) || tapped(touch, 0, 40, 114, 139))
+        if (input & (KEY_B | KEY_MINUS) || tapped(touch, 0, 40, 114, 139) ||
+            (!message && tapped(touch, 257, FOOTER_Y, 525, 719)))
             break;
+        if (!message && tapped(touch, 0, FOOTER_Y, 256, 719))
+            input |= KEY_A;
         bool tap = tapped(touch, 0, 140, 1279, FOOTER_Y - 1);
         if (input || (touch.state == TouchEnded && !tap) || touch.tapType == TapLong)
             last.pending = false;
@@ -364,7 +377,7 @@ void Menu_Properties(void) {
                 SDL_Delay(5);
             continue;
         }
-        header(file->isDir ? "Folder properties" : "File properties", fullPath ? "X   Details" : "X   Full path");
+        header(file->isDir ? "Folder properties" : "File properties", PAD_X, fullPath ? "Details" : "Full path");
         if (fullPath)
             SDL_DrawWrappedPath(Roboto_small, 52, 164, 1176, FOOTER_Y - 184, primary(),
                                 fits ? path : "Path exceeds the browser limit");
@@ -394,8 +407,8 @@ void Menu_Properties(void) {
             SDL_DrawTextf(RENDERER, Roboto_small, 52, 669, primary(), "Partial count   %u skipped", scan.skipped);
         else if (file->isDir)
             SDL_DrawText(RENDERER, Roboto_small, 52, 669, primary(),
-                         scan.running ? "Counting files and folders...   B to cancel" : "Includes all subfolders");
-        SDL_DrawText(RENDERER, Roboto, 1100, 666, accent(), scan.running ? "Cancel" : "Close");
+                         scan.running ? "Counting files and folders..." : "Includes all subfolders");
+        Pad_Hint(PAD_B, 1060, 682, 210, Roboto, accent(), scan.running ? "Cancel" : "Close");
         SDL_RenderPresent(RENDERER);
         lastDraw = SDL_GetTicks();
         redraw = false;
@@ -407,17 +420,34 @@ void Menu_Properties(void) {
 // contents under the selected folder, independent of SD allocation overhead.
 enum { USAGE_Y = 140 + ROW_H, USAGE_ROWS = ROWS - 1 };
 
-static void drawUsage(const UsageScan *scan, bool ready, bool top, int index, bool failed) {
-    bool busy = scan->index < scan->count;
+static void drawUsage(const UsageScan *scan, bool ready, bool top, int index, bool failed,
+                      const UsageCache *cache, bool saved) {
+    bool busy = cache->checking || scan->index < scan->count;
     const char *title = top ? "Largest files" : "Storage analyzer";
-    header(title, busy || !ready ? "" : top ? "Y   Overview" : "Y   Top files");
+    header(title, PAD_Y, busy || !ready ? NULL : top ? "Overview" : "Top files");
+    if (!busy && ready)
+        Pad_Hint(PAD_X, 797, 90, 210, Roboto, WHITE, "Rescan");
     char text[160], size[32];
     Utils_GetSizeString(size, scan->bytes + scan->tree.bytes);
     snprintf(text, sizeof(text), "%s    %u files", size, scan->files + scan->tree.files);
     SDL_DrawLabel(Roboto, 32, 158, 480, primary(), text, false);
-    SDL_DrawLabel(Roboto_small, 526, 164, 714, secondary(), cwd, true);
+    SDL_DrawLabel(Roboto_small, 526, 146, 714, secondary(), cwd, true);
+    const char *state = cache->cached ? "Saved results   /   Quick check passed" :
+                        scan->skipped ? "Incomplete scan   /   Index unchanged" :
+                        saved ? "Analysis saved" : "Results in memory only";
+    if (!busy && ready && cache->previous && !cache->cached && !scan->skipped) {
+        uint64_t old = cache->previousBytes;
+        Utils_GetSizeString(size, old > scan->bytes ? old - scan->bytes : scan->bytes - old);
+        snprintf(text, sizeof(text), "%s   /   %c%s   /   %+" PRId64 " files", state,
+                 old > scan->bytes ? '-' : '+', size, (int64_t)scan->files - cache->previousFiles);
+        state = text;
+    }
+    if (ready && !busy)
+        SDL_DrawLabel(Roboto_small, 526, 177, 714, secondary(), state, false);
     int count = top ? scan->top : scan->count;
-    if (busy) {
+    if (cache->checking) {
+        SDL_DrawLabel(Roboto, 76, 308, 1120, primary(), "Checking saved results...", false);
+    } else if (busy) {
         snprintf(text, sizeof(text), "Scanning item %d of %d", scan->index + 1, scan->count);
         SDL_DrawLabel(Roboto, 76, 308, 1120, primary(), text, false);
         SDL_DrawLabel(Roboto_small, 76, 368, 1120, secondary(), scan->tree.running ?
@@ -455,21 +485,81 @@ static void drawUsage(const UsageScan *scan, bool ready, bool top, int index, bo
         }
     }
     if (busy || !ready)
-        SDL_DrawText(RENDERER, Roboto_small, 38, 665, primary(), busy ? "B   Cancel scan" : "B   Back");
+        Pad_Hint(PAD_B, 38, 682, 308, Roboto_small, primary(), busy ? "Cancel scan" : "Back");
     else {
         snprintf(text, sizeof(text), "%s%d / %d", failed ? "Cannot open   " : scan->skipped ? "Partial results   " : "",
                  count ? index + 1 : 0, count);
         SDL_DrawLabel(Roboto_small, 32, 665, 370, primary(), text, false);
-        SDL_DrawLabel(Roboto_small, 412, 665, 536, primary(), "A   Show in folder       B   Back", false);
-        SDL_DrawText(RENDERER, Roboto, 1000, 664, accent(), "<  Prev");
-        SDL_DrawText(RENDERER, Roboto, 1154, 664, accent(), "Next  >");
+        Pad_Hint(PAD_A, 413, 682, 272, Roboto_small, primary(), "Show in folder");
+        Pad_Hint(PAD_B, 714, 682, 176, Roboto_small, primary(), "Back");
+        Pad_Hint(PAD_L, 969, 682, 145, Roboto_small, accent(), "Prev");
+        Pad_Hint(PAD_R, 1129, 682, 145, Roboto_small, accent(), "Next");
     }
     SDL_RenderPresent(RENDERER);
 }
 
+// The filesystem's free-space query can block. While it runs, the worker
+// exclusively owns the scan and the main thread only paints a waiting view.
+typedef struct {
+    UsageScan *scan;
+    UsageCache *cache;
+    bool save, force;
+    SDL_atomic_t done;
+} IndexJob;
+
+static int SDLCALL indexWorker(void *context) {
+    IndexJob *job = context;
+    bool ok = true;
+    if (job->save)
+        ok = UsageCache_Save(job->cache, job->scan);
+    else
+        UsageCache_Begin(job->cache, job->scan, job->force);
+    SDL_AtomicSet(&job->done, 1);
+    return ok;
+}
+
+static bool indexIO(UsageScan *scan, UsageCache *cache, bool save, bool force) {
+    IndexJob job = {.scan = scan, .cache = cache, .save = save, .force = force};
+    SDL_Thread *thread = SDL_CreateThreadWithStackSize(indexWorker, "Storage index", 96 * 1024, &job);
+    if (!thread)
+        return indexWorker(&job);
+    Uint32 start = SDL_GetTicks();
+    bool cancel = false;
+    while (!SDL_AtomicGet(&job.done)) {
+        if (SDL_GetTicks() - start >= 100) {
+            if (!AppRunning()) {
+                cancel = true;
+                break;
+            }
+            Input_Update();
+            if (!save && (Input_KeysDown() & KEY_B))
+                cancel = true;
+            header("Storage analyzer", PAD_X, NULL);
+            SDL_DrawText(RENDERER, Roboto, 54, 214, primary(),
+                         cancel ? "Finishing..." : save ? "Saving results..." : "Opening saved results...");
+            SDL_RenderPresent(RENDERER);
+        }
+        SDL_Delay(4);
+    }
+    int result;
+    SDL_WaitThread(thread, &result);
+    return result && !cancel;
+}
+
 void Menu_Usage(void) {
-    UsageScan scan;
+    UsageScan scan = {0};
+    UsageCache cache = {0};
+    bool force = false;
+rescan:
+    if (!Dirbrowse_ReloadActive())
+        return;
     bool ready = Usage_Start(&scan, &listing, cwd);
+    if (ready && !indexIO(&scan, &cache, false, force)) {
+        UsageCache_Close(&cache);
+        Usage_Free(&scan);
+        return;
+    }
+    bool saved = false, finished = false;
     TouchInfo touch = {0};
     bool top = false, failed = false, redraw = true;
     int index = 0;
@@ -478,15 +568,31 @@ void Menu_Usage(void) {
         Input_Update();
         Touch_Process(&touch);
         uint32_t input = Input_KeysDown();
-        if (input & KEY_B || tapped(touch, 0, 40, 115, 139))
+        if (input & KEY_B || tapped(touch, 0, 40, 115, 139) ||
+            tapped(touch, finished ? 682 : 0, FOOTER_Y, finished ? 958 : 368, 719))
             break;
         Uint32 now = SDL_GetTicks();
-        if (scan.index < scan.count) {
+        if (!finished && ready) {
             do {
-                Usage_Step(&scan);
-            } while (scan.index < scan.count && SDL_GetTicks() - now < 8);
-            redraw |= scan.index == scan.count || now - lastDraw >= 100;
+                if (cache.checking)
+                    UsageCache_Step(&cache, &scan);
+                else
+                    Usage_Step(&scan);
+                finished = !cache.checking && scan.index == scan.count;
+            } while (!finished && SDL_GetTicks() - now < 8);
+            if (finished && !cache.cached) {
+                saved = indexIO(&scan, &cache, true, false);
+                if (saved)
+                    Storage_Refresh();
+            }
+            redraw |= finished || now - lastDraw >= 100;
         } else if (ready) {
+            if ((input & KEY_X) || tapped(touch, 760, 40, 1019, 139)) {
+                UsageCache_Close(&cache);
+                Usage_Free(&scan);
+                force = true;
+                goto rescan;
+            }
             if ((input & KEY_Y) || tapped(touch, 1020, 40, 1279, 139)) {
                 top = !top;
                 index = 0;
@@ -505,7 +611,7 @@ void Menu_Usage(void) {
                 else if ((input & (KEY_RIGHT | KEY_R)) || tapped(touch, 1120, FOOTER_Y, 1279, 719))
                     index += USAGE_ROWS;
                 index = SDL_clamp(index, 0, count - 1);
-                bool reveal = input & KEY_A;
+                bool reveal = (input & KEY_A) || tapped(touch, 391, FOOTER_Y, 681, 719);
                 if (tapped(touch, 0, USAGE_Y, 1279, FOOTER_Y - 1)) {
                     int hit = index / USAGE_ROWS * USAGE_ROWS + (touch.firstTouch.py - USAGE_Y) / ROW_H;
                     if (hit < count) {
@@ -530,11 +636,12 @@ void Menu_Usage(void) {
             }
         }
         if (redraw || now - lastDraw >= 1000) {
-            drawUsage(&scan, ready, top, index, failed);
+            drawUsage(&scan, ready, top, index, failed, &cache, saved);
             lastDraw = SDL_GetTicks();
             redraw = false;
         } else if (scan.index == scan.count)
             SDL_Delay(5);
     }
+    UsageCache_Close(&cache);
     Usage_Free(&scan);
 }

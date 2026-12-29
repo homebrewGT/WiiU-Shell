@@ -8,6 +8,7 @@
 #include "fs.h"
 #include "dirbrowse.h"
 #include "menu_main.h"
+#include "menu_guide.h"
 #include "state.h"
 #include "textures.h"
 #include "utils.h"
@@ -143,8 +144,11 @@ static bool Init_Services(void) {
 }
 
 int main(int argc, char **argv) {
-    if (Init_Services())
+    if (Init_Services()) {
+        if (!config_guide_seen)
+            Menu_Guide();
         Menu_Main();
+    }
     Term_Services();
     if (isAroma())
         ProcUIShutdown();

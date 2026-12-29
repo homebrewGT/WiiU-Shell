@@ -7,6 +7,7 @@
 
 #include "SDL_helper.h"
 #include "common.h"
+#include "controls.h"
 #include "config.h"
 #include "dirbrowse.h"
 #include "fs.h"
@@ -21,6 +22,7 @@
 #include "storage.h"
 #include "transfer.h"
 #include "utils.h"
+#include "usage_cache.h"
 
 static int delete_dialog_selection = 0, row = 0, column = 0;
 
@@ -147,7 +149,7 @@ void FileOptions_DisplayClipboard(void) {
     else
         SDL_DrawLabel(Roboto_small, 110, 100, 429, WHITE, label, false);
     SDL_DrawRect(RENDERER, 742, 56, 222, 68, SDL_MakeColour(255, 255, 255, 40));
-    SDL_DrawText(RENDERER, Roboto, 765, 73, WHITE, "R   Paste here");
+    Pad_Hint(PAD_R, 754, 90, 205, Roboto, WHITE, "Paste here");
 }
 
 static const char *explain(int error) {
@@ -166,6 +168,7 @@ static const char *explain(int error) {
 }
 
 static void refresh(void) {
+    UsageCache_Invalidate();
     FileOptions_ResetSelection();
     Dirbrowse_PopulateFiles(true);
     MENU_DEFAULT_STATE = MENU_STATE_HOME;
@@ -254,6 +257,9 @@ static void HandleDelete(void) {
 }
 
 void Menu_ControlDeleteDialog(uint32_t input, TouchInfo touchInfo) {
+    if (!input && touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
+        tapped_inside(touchInfo, 218, DELETE_Y, 802, DELETE_Y + DELETE_H - 1))
+        input = touchInfo.firstTouch.px < 426 ? KEY_RIGHT : touchInfo.firstTouch.px < 601 ? KEY_A : KEY_B;
     if (input & (KEY_LEFT | KEY_RIGHT))
         delete_dialog_selection = !delete_dialog_selection;
     bool accept = input & KEY_A;
@@ -293,6 +299,9 @@ void Menu_DisplayDeleteDialog(void) {
                  config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, prompt);
     SDL_DrawRect(RENDERER, delete_dialog_selection ? NO_X : YES_X, DELETE_Y, DELETE_W, DELETE_H,
                  config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
+    Pad_Hint(PAD_HORIZONTAL, 262, 460, 176, Roboto_small, accent, "Select");
+    Pad_Hint(PAD_A, 438, 460, 174, Roboto_small, accent, "Choose");
+    Pad_Hint(PAD_B, 620, 460, 168, Roboto_small, accent, "Cancel");
     int y = DELETE_Y + (DELETE_H - FC_GetLineHeight(Roboto)) / 2;
     SDL_DrawText(RENDERER, Roboto, YES_X + (DELETE_W - FC_GetWidth(Roboto, "YES")) / 2, y, accent, "YES");
     SDL_DrawText(RENDERER, Roboto, NO_X + (DELETE_W - FC_GetWidth(Roboto, "NO")) / 2, y, accent, "NO");
@@ -318,9 +327,9 @@ static void queueTransfer(bool move) {
     FileOptions_ResetSelection();
     if (Dirbrowse_Split()) {
         Dirbrowse_Focus(!Dirbrowse_Right());
-        notify("Check the highlighted destination, then press R to paste", NULL);
+        notify("Check the highlighted destination, then choose Paste here", NULL);
     } else
-        notify("Open the destination folder, then press R to paste", NULL);
+        notify("Open the destination folder and choose Paste here", NULL);
     row = 0;
     column = 3;
     MENU_DEFAULT_STATE = MENU_STATE_HOME;
@@ -380,10 +389,12 @@ static PasteChoice chooseConflict(const PasteConflict *conflict, const char *sou
             }
             if (confirm && *all)
                 SDL_DrawLabel(Roboto, 94, 467, 1090, text, "Existing files will be replaced without further prompts.", false);
-            SDL_DrawLabel(Roboto_small, 94, 651, 580, muted, "Up / Down   Select       A   Choose       B   Cancel", false);
+            Pad_Hint(PAD_VERTICAL, 94, 665, 172, Roboto_small, muted, "Select");
+            Pad_Hint(PAD_A, 280, 665, 172, Roboto_small, muted, "Choose");
+            Pad_Hint(PAD_B, 470, 665, 172, Roboto_small, muted, "Cancel");
             if (!confirm && remaining > 1) {
                 SDL_DrawRect(RENDERER, 712, 625, 488, 75, config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
-                SDL_DrawLabel(Roboto, 743, 646, 440, text, *all ? "Y   Apply to all     ON" : "Y   Apply to all     OFF", false);
+                Pad_Hint(PAD_Y, 743, 665, 440, Roboto, text, *all ? "Apply to all     ON" : "Apply to all     OFF");
             }
             SDL_RenderPresent(RENDERER);
             redraw = false;
@@ -391,6 +402,9 @@ static PasteChoice chooseConflict(const PasteConflict *conflict, const char *sou
         Input_Update();
         Touch_Process(&touch);
         uint32_t input = Input_KeysDown();
+        if (touch.state == TouchEnded && touch.tapType != TapNone &&
+            tapped_inside(touch, 78, 625, 691, 709))
+            input |= touch.firstTouch.px < 251 ? KEY_DOWN : touch.firstTouch.px < 458 ? KEY_A : KEY_B;
         if (input & KEY_B)
             return PASTE_ASK;
         if (!confirm && remaining > 1 && ((input & KEY_Y) ||
@@ -518,26 +532,31 @@ static void activateOption(void) {
     }
 }
 
+// Both touch and drawing use the same grid. The optional clipboard row
+// fits inside the panel without shifting the footer.
+enum { ACTION_X = 188, ACTION_W = 904, ACTION_TOP = 60, ACTION_GRID = 168,
+       ACTION_FOOT = 552, ACTION_BOTTOM = 648, ACTION_MID = ACTION_X + ACTION_W / 2 };
+
 void Menu_ControlOptions(uint32_t input, TouchInfo touchInfo) {
     int rows = FileOptions_HasClipboard() ? 4 : 3;
-    int height = rows == 4 ? 94 : 102;
+    int height = (ACTION_FOOT - ACTION_GRID) / rows;
     if (input & (KEY_B | KEY_X)) {
         MENU_DEFAULT_STATE = MENU_STATE_HOME;
         return;
     }
     bool footer = touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
-                  tapped_inside(touchInfo, 354, 568, 774, 635);
+                  tapped_inside(touchInfo, ACTION_X, ACTION_FOOT, 711, ACTION_BOTTOM - 1);
     if ((input & (KEY_ZL | KEY_ZR)) || footer) {
-        FileOptions_SelectAll((input & KEY_ZR) || (footer && touchInfo.firstTouch.px >= 565));
+        FileOptions_SelectAll((input & KEY_ZR) || (footer && touchInfo.firstTouch.px >= 450));
         return;
     }
     if ((input & KEY_PLUS) || (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
-                              tapped_inside(touchInfo, 476, 90, 609, 181))) {
+                              tapped_inside(touchInfo, 474, ACTION_TOP, 699, ACTION_GRID - 1))) {
         createText();
         return;
     }
     if ((input & KEY_Y) || (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
-                            tapped_inside(touchInfo, 610, 90, 925, 181))) {
+                            tapped_inside(touchInfo, 700, ACTION_TOP, ACTION_X + ACTION_W - 1, ACTION_GRID - 1))) {
         File *file = Dirbrowse_GetFileIndex(browserView.selected);
         char path[512];
         if (!file || !strcmp(file->name, ".."))
@@ -563,21 +582,24 @@ void Menu_ControlOptions(uint32_t input, TouchInfo touchInfo) {
         column = (column + 1) % rows;
     else if (input & KEY_UP)
         column = (column + rows - 1) % rows;
-    if (input & KEY_A)
+    if ((input & KEY_A) || (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
+                            tapped_inside(touchInfo, 712, ACTION_FOOT, 893, ACTION_BOTTOM - 1))) {
         activateOption();
+        return;
+    }
     if (input)
         return;
 
     bool tap = touchInfo.state == TouchEnded && touchInfo.tapType != TapNone;
     if (touchInfo.state != TouchStart && !tap)
         return;
-    if (tapped_inside(touchInfo, 354, 188, 924, 187 + rows * height)) {
-        row = touchInfo.firstTouch.px >= 639;
-        column = (touchInfo.firstTouch.py - 188) / height;
+    if (tapped_inside(touchInfo, ACTION_X, ACTION_GRID, ACTION_X + ACTION_W - 1, ACTION_FOOT - 1)) {
+        row = touchInfo.firstTouch.px >= ACTION_MID;
+        column = (touchInfo.firstTouch.py - ACTION_GRID) / height;
         if (tap)
             activateOption();
-    } else if (tap && (tapped_outside(touchInfo, 350, 85, 930, 635) ||
-                       tapped_inside(touchInfo, 775, 568, 926, 635)))
+    } else if (tap && (tapped_outside(touchInfo, ACTION_X, ACTION_TOP, ACTION_X + ACTION_W - 1, ACTION_BOTTOM - 1) ||
+                       tapped_inside(touchInfo, 894, ACTION_FOOT, ACTION_X + ACTION_W - 1, ACTION_BOTTOM - 1)))
         MENU_DEFAULT_STATE = MENU_STATE_HOME;
 }
 
@@ -585,24 +607,56 @@ void Menu_DisplayOptions(void) {
     static const char *labels[] = {"Properties", "New folder", "Rename", "Copy",
                                    "Move", "Delete", "Paste here", "Clear clipboard"};
     int rows = FileOptions_HasClipboard() ? 4 : 3;
-    int height = rows == 4 ? 94 : 102;
+    int height = (ACTION_FOOT - ACTION_GRID) / rows;
     if (column >= rows)
         column = 0;
-    SDL_DrawImage(RENDERER, config_dark_theme ? options_dialog_dark : options_dialog, 350, 85);
-    SDL_Color accent = config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR;
-    SDL_DrawText(RENDERER, Roboto, 370, 125, accent, "Actions");
-    SDL_DrawLabel(Roboto_small, 483, 130, 125, accent, "+  New text", false);
+    static const char *details[] = {
+        "Size, dates and location", "Create here", "Change the name", "Choose a destination",
+        "Transfer to another folder", "Remove permanently", "Use the current folder", "Cancel pending transfer"
+    };
+    SDL_Color ink = config_dark_theme ? WHITE : BLACK;
+    SDL_Color muted = config_dark_theme ? SDL_MakeColour(192, 204, 210, 255) : SDL_MakeColour(76, 94, 111, 255);
+    SDL_Color accent = config_dark_theme ? SDL_MakeColour(91, 217, 204, 255) : STATUS_BAR_LIGHT;
+    SDL_Color danger = config_dark_theme ? SDL_MakeColour(255, 154, 152, 255) : SDL_MakeColour(184, 44, 48, 255);
+    SDL_Color selected = config_dark_theme ? SDL_MakeColour(41, 77, 76, 255) : SDL_MakeColour(224, 237, 255, 255);
+    SDL_Color line = config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT;
+    SDL_DrawRect(RENDERER, 0, 0, 1280, 720, SDL_MakeColour(8, 17, 28, 155));
+    SDL_DrawRect(RENDERER, ACTION_X, ACTION_TOP, ACTION_W, ACTION_BOTTOM - ACTION_TOP,
+                 config_dark_theme ? BLACK_BG : WHITE);
+    SDL_DrawRect(RENDERER, ACTION_X, ACTION_TOP, ACTION_W, ACTION_GRID - ACTION_TOP,
+                 config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);
+    SDL_DrawText(RENDERER, Roboto_large, ACTION_X + 28, 77, WHITE, "Actions");
     File *file = Dirbrowse_GetFileIndex(browserView.selected);
-    if (file && strcmp(file->name, ".."))
-        SDL_DrawLabel(Roboto, 615, 125, 295, accent,
-                      file->isDir ? "Y   Bookmark folder" : "Y   Open as text", false);
-    SDL_DrawLabel(Roboto_small, 370, 592, 190, accent,
-                  selectableCount() > MAX_SELECTED ? "ZL   First 256" : "ZL   Select all", false);
-    SDL_DrawLabel(Roboto_small, 578, 592, 190, accent, "ZR   Clear marks", false);
-    SDL_DrawText(RENDERER, Roboto_small, 820, 592, accent, "CLOSE");
-    SDL_DrawRect(RENDERER, 354 + row * 284, 188 + column * height, 284, height - 1,
-                 config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
-    for (int i = 0; i < 2 * rows; ++i)
-        SDL_DrawText(RENDERER, Roboto, 385 + (i % 2) * 287, 188 + (height - FC_GetLineHeight(Roboto)) / 2 + (i / 2) * height,
-                     i == 6 ? accent : config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, labels[i]);
+    bool target = file && strcmp(file->name, "..");
+    char context[64];
+    snprintf(context, sizeof(context), "%d marked", selectedCount());
+    SDL_DrawLabel(Roboto_small, ACTION_X + 28, 122, 246, WHITE,
+                  selectedCount() ? context : target ? file->name : "Current folder", false);
+    Pad_Hint(PAD_PLUS, 490, 114, 206, Roboto, WHITE, "New text");
+    if (target)
+        Pad_Hint(PAD_Y, 728, 114, 344, Roboto, WHITE, file->isDir ? "Bookmark folder" : "Open as text");
+    for (int i = 0; i < 2 * rows; ++i) {
+        int x = ACTION_X + (i % 2) * ACTION_W / 2, y = ACTION_GRID + (i / 2) * height;
+        int cy = y + height / 2;
+        bool focus = i == column * 2 + row;
+        SDL_Color tone = i == 5 ? danger : focus || i == 6 ? accent : ink;
+        if (focus) {
+            SDL_DrawRect(RENDERER, x, y, ACTION_W / 2, height, selected);
+            SDL_DrawRect(RENDERER, x, y, 6, height, i == 5 ? danger : accent);
+        }
+        if (i == 6)
+            Pad_Draw(PAD_R, x + 52, cy, 42);
+        else
+            Pad_Action(i, x + 52, cy, focus || i == 5 ? tone : muted);
+        SDL_DrawLabel(Roboto, x + 98, cy - 32, 330, tone, labels[i], false);
+        SDL_DrawLabel(Roboto_small, x + 98, cy + 5, 330, muted, details[i], false);
+        SDL_DrawRect(RENDERER, x + 24, y + height - 1, ACTION_W / 2 - 48, 1, line);
+    }
+    SDL_DrawRect(RENDERER, ACTION_MID, ACTION_GRID, 1, ACTION_FOOT - ACTION_GRID, line);
+    SDL_DrawRect(RENDERER, ACTION_X, ACTION_FOOT, ACTION_W, ACTION_BOTTOM - ACTION_FOOT, line);
+    Pad_Hint(PAD_ZL, 216, 600, 224, Roboto_small, ink,
+             selectableCount() > MAX_SELECTED ? "First 256" : "Select all");
+    Pad_Hint(PAD_ZR, 466, 600, 230, Roboto_small, ink, "Clear marks");
+    Pad_Hint(PAD_A, 728, 600, 158, Roboto_small, ink, "Choose");
+    Pad_Hint(PAD_B, 921, 600, 159, Roboto_small, ink, "Close");
 }

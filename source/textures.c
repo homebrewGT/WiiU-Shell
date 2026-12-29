@@ -1,3 +1,4 @@
+#include "controls.h"
 #include "textures.h"
 #include "SDL_helper.h"
 #include "common.h"
@@ -6,7 +7,7 @@
 SDL_Texture *icon_app, *icon_archive, *icon_audio, *icon_dir, *icon_file, *icon_image, *icon_text, *icon_dir_dark,
         *icon_check, *icon_uncheck, *icon_check_dark, *icon_uncheck_dark, *icon_radio_off, *icon_radio_on,
         *icon_radio_dark_off, *icon_radio_dark_on, *icon_toggle_on, *icon_toggle_dark_on, *icon_toggle_off,
-        *dialog, *options_dialog, *dialog_dark, *options_dialog_dark,
+        *dialog, *dialog_dark,
         *bg_header,
         *default_artwork, *default_artwork_blur, *btn_play, *btn_pause, *btn_rewind, *btn_forward,
         *btn_repeat, *btn_shuffle, *btn_repeat_overlay, *btn_shuffle_overlay, *icon_lock,
@@ -27,6 +28,7 @@ void Textures_DrawNavigation(NavigationIcon icon, int centerX, int centerY) {
 }
 
 void Textures_Load(void) {
+    Controls_Load();
     SDL_LoadImage(RENDERER, &icon_app, "romfs:/res/drawable/ic_fso_type_executable.png");
     SDL_LoadImage(RENDERER, &icon_archive, "romfs:/res/drawable/ic_fso_type_compress.png");
     SDL_LoadImage(RENDERER, &icon_audio, "romfs:/res/drawable/ic_fso_type_audio.png");
@@ -40,9 +42,7 @@ void Textures_Load(void) {
     SDL_LoadImage(RENDERER, &icon_uncheck, "romfs:/res/drawable/btn_material_light_check_off_normal.png");
     SDL_LoadImage(RENDERER, &icon_uncheck_dark, "romfs:/res/drawable/btn_material_light_check_off_normal_dark.png");
     SDL_LoadImage(RENDERER, &dialog, "romfs:/res/drawable/ic_material_dialog.png");
-    SDL_LoadImage(RENDERER, &options_dialog, "romfs:/res/drawable/ic_material_options_dialog.png");
     SDL_LoadImage(RENDERER, &dialog_dark, "romfs:/res/drawable/ic_material_dialog_dark.png");
-    SDL_LoadImage(RENDERER, &options_dialog_dark, "romfs:/res/drawable/ic_material_options_dialog_dark.png");
     SDL_LoadImage(RENDERER, &bg_header, "romfs:/res/drawable/bg_header.png");
     SDL_LoadImage(RENDERER, &navigation, "romfs:/res/drawable/navigation.png");
     SDL_LoadImage(RENDERER, &icon_radio_off, "romfs:/res/drawable/btn_material_light_radio_off_normal.png");
@@ -82,6 +82,7 @@ void Textures_LoadMusic(void) {
 }
 
 void Textures_Free(void) {
+    Controls_Free();
     SDL_DestroyTexture(icon_lock);
     SDL_DestroyTexture(battery_unknown);
     SDL_DestroyTexture(battery_low);
@@ -113,9 +114,7 @@ void Textures_Free(void) {
     SDL_DestroyTexture(icon_radio_off);
     SDL_DestroyTexture(navigation);
     SDL_DestroyTexture(bg_header);
-    SDL_DestroyTexture(options_dialog_dark);
     SDL_DestroyTexture(dialog_dark);
-    SDL_DestroyTexture(options_dialog);
     SDL_DestroyTexture(dialog);
     SDL_DestroyTexture(icon_uncheck_dark);
     SDL_DestroyTexture(icon_uncheck);

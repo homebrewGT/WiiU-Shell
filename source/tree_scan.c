@@ -111,6 +111,8 @@ void Tree_Step(TreeScan *scan) {
         ++scan->skipped;
         return;
     }
+    if (scan->ignore && !strcasecmp(path, scan->ignore))
+        return;
 #ifdef _DIRENT_HAVE_D_STAT
     const struct stat *info = &entry->d_stat;
 #else
@@ -123,6 +125,8 @@ void Tree_Step(TreeScan *scan) {
 #endif
     bool isDir = S_ISDIR(info->st_mode);
     if (isDir) {
+        if (scan->onDir)
+            scan->onDir(scan->dirContext, path, info->st_mtime);
         ++scan->folders;
         enqueue(scan, path);
     } else if (S_ISREG(info->st_mode)) {

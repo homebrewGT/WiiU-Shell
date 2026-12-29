@@ -1,5 +1,6 @@
 #include "usage.h"
 
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -62,6 +63,13 @@ void Usage_Step(UsageScan *usage) {
             Tree_Start(tree, path, NULL);
             tree->onFile = rankFile;
             tree->context = usage;
+            tree->ignore = usage->ignore;
+            tree->onDir = usage->onDir;
+            tree->dirContext = usage->dirContext;
+            if (tree->onDir) {
+                struct stat st;
+                tree->onDir(tree->dirContext, path, stat(path, &st) ? -1 : st.st_mtime);
+            }
         }
     } else
         Tree_Step(tree);
@@ -77,6 +85,11 @@ void Usage_Step(UsageScan *usage) {
     Tree_Free(tree);
     usage->bytes += item->bytes;
     if (++usage->index == usage->count)
+        Usage_Sort(usage);
+}
+
+void Usage_Sort(UsageScan *usage) {
+    if (usage->count)
         qsort(usage->items, usage->count, sizeof(UsageItem), bySize);
 }
 

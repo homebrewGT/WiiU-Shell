@@ -6,6 +6,7 @@
 
 #include "SDL_helper.h"
 #include "common.h"
+#include "controls.h"
 #include "dirbrowse.h"
 #include "fs.h"
 #include "input_helper.h"
@@ -128,6 +129,12 @@ void Menu_PlayMusic(char *path) {
         SDL_DrawImage(RENDERER, btn_forward, (580 + ((710 - btn_width) / 2)) + (btn_width * 2), 141 + ((559 - btn_height) / 2));                                                                                                                          // Forward
         SDL_DrawImageScale(RENDERER, state == MUSIC_STATE_SHUFFLE ? btn_shuffle_overlay : btn_shuffle, (590 + ((710 - (btn_width - 10)) / 2)) - ((btn_width - 10) * 2), 141 + ((559 - (btn_height - 10)) / 2) + 90, (btn_width - 10), (btn_height - 10)); // Shuffle
         SDL_DrawImageScale(RENDERER, state == MUSIC_STATE_REPEAT ? btn_repeat_overlay : btn_repeat, (550 + ((710 - (btn_width - 10)) / 2)) + ((btn_width - 10) * 2), 141 + ((559 - (btn_height - 10)) / 2) + 90, (btn_width - 10), (btn_height - 10));    // Repeat
+        Pad_Hint(PAD_L, 590, 647, 128, Roboto_small, WHITE, "Prev");
+        Pad_Hint(PAD_A, 737, 647, 140, Roboto_small, WHITE, Mix_PausedMusic() ? "Play" : "Pause");
+        Pad_Hint(PAD_R, 897, 647, 140, Roboto_small, WHITE, "Next");
+        Pad_Hint(PAD_B, 1090, 647, 155, Roboto_small, WHITE, "Back");
+        Pad_Hint(PAD_X, 634, 225, 235, Roboto_small, WHITE, "Shuffle");
+        Pad_Hint(PAD_Y, 964, 225, 235, Roboto_small, WHITE, "Repeat");
         StatusBar_DisplayTime();
 
         SDL_RenderPresent(RENDERER);
@@ -149,6 +156,22 @@ void Menu_PlayMusic(char *path) {
             continue;
         }
 
+        if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
+            if (tapped_inside(touchInfo, 577, 606, 726, 690))
+                kDown |= KEY_L;
+            else if (tapped_inside(touchInfo, 727, 606, 886, 690))
+                kDown |= KEY_A;
+            else if (tapped_inside(touchInfo, 887, 606, 1058, 690))
+                kDown |= KEY_R;
+            else if (tapped_inside(touchInfo, 1059, 606, 1279, 690))
+                kDown |= KEY_B;
+            else if (tapped_inside(touchInfo, 590, 170, 888, 269))
+                kDown |= KEY_X;
+            else if (tapped_inside(touchInfo, 925, 170, 1243, 269))
+                kDown |= KEY_Y;
+            if (kDown)
+                Touch_Init(&touchInfo);
+        }
         if (kDown & KEY_B) {
             Mix_HaltMusic();
             break;

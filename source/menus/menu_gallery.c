@@ -1,5 +1,6 @@
 #include "SDL_helper.h"
 #include "common.h"
+#include "controls.h"
 #include "dirbrowse.h"
 #include "input_helper.h"
 #include "menu_gallery.h"
@@ -16,6 +17,8 @@ void Gallery_DisplayImage(char *path) {
     bool load = true, redraw = true;
     Uint32 last = SDL_GetTicks(), lastDraw = last;
 
+    Uint32 hintsUntil = last + 3000;
+    bool showHints = true;
     while (AppRunning()) {
         if (load) {
             SDL_DestroyTexture(image);
@@ -42,6 +45,21 @@ void Gallery_DisplayImage(char *path) {
         bool tapped = touch.state == TouchEnded && touch.tapType != TapNone;
         bool prev = (down & (KEY_DLEFT | KEY_L)) || (tapped && tapped_inside(touch, 0, 0, 120, 720));
         bool next = (down & (KEY_DRIGHT | KEY_R)) || (tapped && tapped_inside(touch, 1160, 0, 1280, 720));
+        if (tapped && showHints && touch.firstTouch.py >= 648) {
+            if (touch.firstTouch.px >= 734 && touch.firstTouch.px < 986)
+                break;
+            prev = touch.firstTouch.px < 267;
+            next = touch.firstTouch.px >= 1055;
+        }
+        if (tapped && !prev && !next) {
+            showHints = !showHints;
+            hintsUntil = now + 3000;
+            redraw = true;
+        }
+        if (showHints && SDL_TICKS_PASSED(now, hintsUntil)) {
+            showHints = false;
+            redraw = true;
+        }
         if (prev || next) {
             int index = Listing_Next(&listing, selection, FILE_IMAGE, next);
             if (index >= 0 && index != selection && Listing_MakePath(path, cwd, listing.items[index].name)) {
@@ -64,6 +82,13 @@ void Gallery_DisplayImage(char *path) {
         rect.y = (720 - rect.h) / 2;
         SDL_ClearScreen(RENDERER, SDL_MakeColour(33, 39, 43, 255));
         SDL_RenderCopy(RENDERER, image, NULL, &rect);
+        if (showHints) {
+            SDL_DrawRect(RENDERER, 0, 648, 1280, 72, SDL_MakeColour(20, 32, 40, 204));
+            Pad_Hint(PAD_L, 34, 684, 218, Roboto_small, WHITE, "Previous");
+            Pad_Hint(PAD_VERTICAL, 384, 684, 194, Roboto_small, WHITE, "Zoom");
+            Pad_Hint(PAD_B, 770, 684, 182, Roboto_small, WHITE, "Back");
+            Pad_Hint(PAD_R, 1110, 684, 164, Roboto_small, WHITE, "Next");
+        }
         SDL_RenderPresent(RENDERER);
         redraw = false;
         lastDraw = now;

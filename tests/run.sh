@@ -37,6 +37,10 @@ ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 mkdir "$work/analysis"
 (cd "$work/analysis" && ../usage)
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+    -Iinclude tests/usage_cache.c source/usage_cache.c source/usage.c source/tree_scan.c source/listing.c -o "$work/cache"
+mkdir "$work/index"
+(cd "$work/index" && ../cache)
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
     -Iinclude tests/batch.c source/clipboard.c source/tree_scan.c source/fs.c source/listing.c -o "$work/batch"
 mkdir "$work/group"
 (cd "$work/group" && ../batch)

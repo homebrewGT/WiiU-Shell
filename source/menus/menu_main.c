@@ -205,9 +205,9 @@ static void Menu_ControlHome(uint32_t input, TouchInfo *gesture) {
             pixels = pixels / PANEL_ROW_H * FILE_ROW_HEIGHT;
         browserView = BrowserView_Drag(dragStart, pixels, listing.count);
     } else if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
-        if (tapped_inside(touchInfo, (1260 - 64), 58, (1260 - 64) + 64, (58 + 64))) {
+        if (tapped_inside(touchInfo, 1180, 40, 1279, 139)) {
             MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
-        } else if (tapped_inside(touchInfo, 20, 66, 68, 114)) {
+        } else if (tapped_inside(touchInfo, 0, 40, 100, 139)) {
             openMenuBar();
         } else {
             int index = BrowserView_HitTest(browserView, hitY, listing.count);

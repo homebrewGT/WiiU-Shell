@@ -20,6 +20,9 @@ typedef struct {
     const char *query;
     void (*onFile)(void *context, const char *path, uint64_t bytes);
     void *context;
+    const char *ignore;
+    void (*onDir)(void *context, const char *path, int64_t modified);
+    void *dirContext;
     struct PendingDir *pending;
     DIR *dir;
     char current[512];

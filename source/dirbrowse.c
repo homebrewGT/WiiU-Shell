@@ -5,6 +5,7 @@
 #include "SDL_helper.h"
 #include "archive.h"
 #include "common.h"
+#include "controls.h"
 #include "bookmarks.h"
 #include "config.h"
 #include "dirbrowse.h"
@@ -17,6 +18,7 @@
 #include "storage.h"
 #include "textures.h"
 #include "utils.h"
+#include "usage_cache.h"
 
 int multi_select_index;
 char multi_select_dir[512];
@@ -151,7 +153,9 @@ static bool scanProgress(int count) {
     lastUpdate = now;
     SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
     SDL_DrawTextf(RENDERER, Roboto, 390, 340, config_dark_theme ? WHITE : BLACK,
-                  "Reading folder... %d items%s", count, canCancel ? "   (B to cancel)" : "");
+                  "Reading folder... %d items", count);
+    if (canCancel)
+        Pad_Hint(PAD_B, 788, 356, 260, Roboto, config_dark_theme ? WHITE : BLACK, "Cancel");
     SDL_RenderPresent(RENDERER);
     return true;
 }
@@ -191,6 +195,22 @@ static void refreshOther(void) {
     // Writes can invalidate marked paths, including a renamed ancestor.
     other.marked = 0;
     other.markedDir[0] = 0;
+}
+
+bool Dirbrowse_ReloadActive(void) {
+    char name[256] = "";
+    if (listing.count)
+        strcpy(name, listing.items[browserView.selected].name);
+    if (!readDirectory(&listing, cwd, true))
+        return false;
+    int selected = browserView.selected;
+    for (int i = 0; i < listing.count; ++i)
+        if (!strcmp(name, listing.items[i].name)) {
+            selected = i;
+            break;
+        }
+    BrowserView_Select(&browserView, selected, listing.count);
+    return true;
 }
 
 void Dirbrowse_PopulateFiles(bool clear) {
@@ -297,14 +317,14 @@ static void drawPanel(bool active, int x) {
 void Dirbrowse_DisplayFiles(void) {
     SDL_DrawImage(RENDERER, icon_nav_drawer, 20, 58);
     SDL_DrawImage(RENDERER, icon_actions, 1196, 58);
+    Pad_Draw(PAD_MINUS, 78, 109, 30);
+    Pad_Draw(PAD_X, 1206, 109, 30);
     bool pending = FileOptions_HasClipboard();
     int button = split ? 102 : pending ? 554 : 794;
     SDL_DrawRect(RENDERER, button, 56, 170, 68, SDL_MakeColour(255, 255, 255, 40));
-    SDL_DrawLabel(Roboto, button + 19, 90 - FC_GetLineHeight(Roboto) / 2, 146, WHITE,
-                  split ? "L   Single" : "L   Split", false);
+    Pad_Hint(PAD_L, button + 9, 90, 155, Roboto, WHITE, split ? "Single" : "Split");
     if (split && !pending)
-        SDL_DrawLabel(Roboto, 310, 90 - FC_GetLineHeight(Roboto) / 2, 648, WHITE,
-                      "Left / Right   Switch panel", false);
+        Pad_Hint(PAD_HORIZONTAL, 310, 90, 648, Roboto, WHITE, "Switch panel");
     else if (!split && pending)
         SDL_DrawLabel(Roboto, 110, 54, 429, WHITE, cwd, true);
     else if (!split)
@@ -312,6 +332,7 @@ void Dirbrowse_DisplayFiles(void) {
     if (pending)
         FileOptions_DisplayClipboard();
     Textures_DrawNavigation(NAV_SEARCH, 1021, 90);
+    Pad_Draw(PAD_PLUS, 1000, 107, 30);
     SDL_DrawText(RENDERER, Roboto, 1055, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "Search");
     drawPanel(true, rightPanel ? PANEL_WIDTH : 0);
     if (split) {
@@ -337,6 +358,7 @@ void Dirbrowse_OpenFile(void) {
         Gallery_DisplayImage(path);
     else if (file->kind == FILE_ZIP) {
         Archive_ExtractZip(path, cwd);
+        UsageCache_Invalidate();
         Dirbrowse_PopulateFiles(true);
     } else if (file->kind == FILE_AUDIO)
         Menu_PlayMusic(path);

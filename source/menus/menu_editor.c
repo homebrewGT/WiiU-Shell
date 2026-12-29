@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "common.h"
+#include "controls.h"
 #include "config.h"
 #include "dirbrowse.h"
 #include "editor.h"
@@ -13,6 +14,7 @@
 #include "status_bar.h"
 #include "touch_helper.h"
 #include "utils.h"
+#include "usage_cache.h"
 
 enum { ROWS = 12, CELL = 14, COLS = 82, GUTTER = 116, LINE_H = 36, PAGE_Y = 136,
        PAGE_END = PAGE_Y + ROWS * LINE_H, TOOLS_Y = 644 };
@@ -72,14 +74,14 @@ static void drawEditor(const Editor *d, const char *path, int top, int left, int
                   line + 1, (unsigned)d->lines, col + 1, d->bom ? " BOM" : "", ending);
     StatusBar_DisplayTime();
     SDL_DrawRect(RENDERER, 0, 40, 1280, PAGE_Y - 40, bar);
-    SDL_DrawText(RENDERER, Roboto, 30, 71, WHITE, "B   Back");
+    Pad_Hint(PAD_B, 24, 88, 140, Roboto, WHITE, "Back");
     char title[272];
     snprintf(title, sizeof(title), "%s%s", d->dirty ? "*  " : "", Utils_Basename(path));
     SDL_DrawLabel(Roboto_large, 176, 68, 493, WHITE, title, true);
     SDL_Color dim = SDL_MakeColour(176, 194, 211, 255);
-    SDL_DrawText(RENDERER, Roboto, 698, 71, d->applied ? WHITE : dim, "ZL  Undo");
-    SDL_DrawText(RENDERER, Roboto, 894, 71, d->applied < d->count ? WHITE : dim, "ZR  Redo");
-    SDL_DrawText(RENDERER, Roboto, 1112, 71, d->dirty ? WHITE : dim, "+  Save");
+    Pad_Hint(PAD_ZL, 685, 88, 175, Roboto, d->applied ? WHITE : dim, "Undo");
+    Pad_Hint(PAD_ZR, 878, 88, 180, Roboto, d->applied < d->count ? WHITE : dim, "Redo");
+    Pad_Hint(PAD_PLUS, 1096, 88, 175, Roboto, d->dirty ? WHITE : dim, "Save");
     SDL_DrawRect(RENDERER, GUTTER - 15, PAGE_Y, 2, ROWS * LINE_H, panel);
     uint32_t from, to;
     Editor_Range(d, &from, &to);
@@ -132,14 +134,14 @@ static void drawEditor(const Editor *d, const char *path, int top, int left, int
     }
     SDL_DrawRect(RENDERER, 0, PAGE_END, 1280, TOOLS_Y - PAGE_END, panel);
     SDL_DrawLabel(Roboto_small, 26, 593, 722, ink,
-                  notice[0] ? notice : "Tap to place cursor. A edits the underlined text.", false);
+                  notice[0] ? notice : "Tap to place the cursor. Edit changes the underlined text.", false);
     SDL_DrawText(RENDERER, Roboto_small, 778, 593, accent, "Go to line");
-    SDL_DrawText(RENDERER, Roboto_small, 971, 593, accent, "L  Prev");
-    SDL_DrawText(RENDERER, Roboto_small, 1130, 593, accent, "R  Next");
+    Pad_Hint(PAD_L, 952, 606, 129, Roboto_small, accent, "Prev");
+    Pad_Hint(PAD_R, 1100, 606, 163, Roboto_small, accent, "Next");
     SDL_DrawRect(RENDERER, 0, TOOLS_Y, 1280, 720 - TOOLS_Y, bar);
-    SDL_DrawText(RENDERER, Roboto, 40, 665, WHITE, "A   Edit");
-    SDL_DrawText(RENDERER, Roboto, 300, 665, WHITE, "X   Insert");
-    SDL_DrawText(RENDERER, Roboto, 595, 665, WHITE, "Y   Line tools");
+    Pad_Hint(PAD_A, 33, 682, 200, Roboto, WHITE, "Edit");
+    Pad_Hint(PAD_X, 293, 682, 230, Roboto, WHITE, "Insert");
+    Pad_Hint(PAD_Y, 583, 682, 286, Roboto, WHITE, "Line tools");
     SDL_DrawText(RENDERER, Roboto, 958, 665, WHITE, "Backspace");
     SDL_RenderPresent(RENDERER);
 }
@@ -164,8 +166,8 @@ static int editChoice(const char *title, const char *const *labels, int count) {
                 }
                 SDL_DrawText(RENDERER, Roboto, x + 28, y + 22, i == selected ? editAccent() : ink, labels[i]);
             }
-            SDL_DrawText(RENDERER, Roboto, 112, 650, ink, "B   Cancel");
-            SDL_DrawText(RENDERER, Roboto, 974, 650, ink, "A   Choose");
+            Pad_Hint(PAD_B, 100, 666, 246, Roboto, ink, "Cancel");
+            Pad_Hint(PAD_A, 957, 666, 278, Roboto, ink, "Choose");
             SDL_RenderPresent(RENDERER);
             redraw = false;
         }
@@ -244,6 +246,7 @@ static int saveCopy(Editor *d, bool *refresh, char *message) {
     int error = Editor_Save(&copy, path);
     if (!error) {
         free(copy.original);
+        UsageCache_Invalidate();
         *refresh = true;
         snprintf(message, 320, "Copy saved. Still editing original.   %s", name);
     }
@@ -372,6 +375,8 @@ const char *Menu_EditText(const char *path, bool creating, uint32_t *offset) {
             bool dirty = d.dirty;
             error = Editor_Save(&d, path);
             if (!error) {
+                if (dirty)
+                    UsageCache_Invalidate();
                 refresh |= dirty;
                 if (close)
                     break;
