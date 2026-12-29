@@ -17,3 +17,5 @@ File *Dirbrowse_GetFileIndex(int index);
 void Dirbrowse_OpenFile(void);
 int Dirbrowse_Navigate(bool parent);
 bool Dirbrowse_Reveal(const char *path);
+
+bool Dirbrowse_Jump(const char *path);

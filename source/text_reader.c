@@ -167,7 +167,7 @@ bool Text_Scroll(TextReader *r, int delta) {
 
 // Index only the rows needed to reach a hit. Reuse offsets for earlier
 // matches, including "previous" within a long log.
-static FindResult showMatch(TextReader *r, uint32_t pos, uint32_t length, FindProgress progress) {
+static FindResult showOffset(TextReader *r, uint32_t pos, uint32_t hit, uint32_t length, FindProgress progress) {
     char scratch[TEXT_LINE];
     uint32_t offset = r->starts[r->indexed];
     uint32_t lastPoll = offset;
@@ -189,9 +189,39 @@ static FindResult showMatch(TextReader *r, uint32_t pos, uint32_t length, FindPr
         else
             high = mid;
     }
-    r->hitStart = pos;
-    r->hitEnd = pos + length;
+    r->hitStart = hit;
+    r->hitEnd = hit + length;
     return loadPage(r, low) ? FIND_MATCH : FIND_ERROR;
+}
+
+FindResult Text_Reflow(TextReader *r, int rows, int width, TextWidth measure, FindProgress progress) {
+    if (rows < 1 || rows > TEXT_ROWS || width < 1 || !measure || !r->starts)
+        return FIND_ERROR;
+    // Share the file descriptor. byteAt always seeks before refilling either buffer.
+    TextReader *next = calloc(1, sizeof(*next));
+    if (!next)
+        return FIND_ERROR;
+    next->fd = r->fd;
+    next->size = r->size;
+    next->end = r->starts[0];
+    next->rows = rows;
+    next->width = width;
+    next->measure = measure;
+    uint32_t anchor = r->starts[r->top];
+    if (r->hitStart >= anchor && r->hitStart < r->end && r->hitEnd > r->hitStart)
+        anchor = r->hitStart;
+    FindResult result = FIND_ERROR;
+    if (anchor == r->size)
+        result = loadPage(next, 0) ? FIND_MATCH : FIND_ERROR;
+    else if (reserveRows(next, 1))
+        result = showOffset(next, anchor, r->hitStart, r->hitEnd - r->hitStart, progress);
+    if (result == FIND_MATCH) {
+        free(r->starts);
+        *r = *next;
+    } else
+        free(next->starts);
+    free(next);
+    return result;
 }
 
 static unsigned char fold(unsigned char c) {
@@ -246,7 +276,7 @@ FindResult Text_Find(TextReader *r, const char *query, uint32_t from, bool backw
                 n = prefix[n - 1];
             if (key[n] == c && ++n == len) {
                 uint32_t hit = backwards ? pos : pos - (len - 1);
-                FindResult result = showMatch(r, hit, len, progress);
+                FindResult result = showOffset(r, hit, hit, len, progress);
                 if (result == FIND_MATCH)
                     *match = hit;
                 return result;

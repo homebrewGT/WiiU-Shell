@@ -4,6 +4,7 @@
 
 #include "SDL_helper.h"
 #include "common.h"
+#include "bookmarks.h"
 #include "config.h"
 #include "dirbrowse.h"
 #include "menu_scan.h"
@@ -166,6 +167,113 @@ void Menu_Search(void) {
             SDL_Delay(5);
     }
     Tree_Free(&scan);
+}
+
+static void drawBookmarks(const Bookmarks *list, int index, const char *message) {
+    header("Folder bookmarks", "Y   Add here");
+    if (!list->count) {
+        SDL_DrawLabel(Roboto, 48, 195, 1170, primary(), "Press Y or tap Add here to bookmark this folder.", false);
+        SDL_DrawLabel(Roboto_small, 48, 248, 1170, secondary(), cwd, true);
+    }
+    int first = index / ROWS * ROWS;
+    for (int i = first; i < first + ROWS && i < list->count; ++i) {
+        int y = 140 + (i - first) * ROW_H;
+        if (i == index)
+            SDL_DrawRect(RENDERER, 0, y, 1280, ROW_H, highlight());
+        SDL_DrawImageScale(RENDERER, config_dark_theme ? icon_dir_dark : icon_dir, 30, y + 7, 58, 58);
+        char path[512];
+        strcpy(path, list->paths[i]);
+        path[strlen(path) - 1] = 0;
+        const char *name = !strcmp(list->paths[i], ROOT_PATH) ? "SD card" : Utils_Basename(path);
+        SDL_DrawLabel(Roboto, 106, y + 4, 1140, primary(), name, false);
+        SDL_DrawLabel(Roboto_small, 106, y + 39, 1140, secondary(), list->paths[i], true);
+    }
+    SDL_DrawLabel(Roboto_small, 28, 669, 520, primary(), message ? message : "A   Open folder       B   Back", false);
+    if (list->count) {
+        SDL_DrawLabel(Roboto_small, 586, 669, 218, accent(), "X   Remove", false);
+        SDL_DrawTextf(RENDERER, Roboto_small, 807, 669, primary(), "%d / %d", index + 1, list->count);
+        SDL_DrawText(RENDERER, Roboto, 1000, 666, accent(), "<  Prev");
+        SDL_DrawText(RENDERER, Roboto, 1154, 666, accent(), "Next  >");
+    }
+    SDL_RenderPresent(RENDERER);
+}
+
+void Menu_Bookmarks(void) {
+    static Bookmarks list;
+    bool writable = Bookmarks_Load(&list, ROOT_PATH);
+    int index = Bookmarks_Index(&list, cwd);
+    if (index < 0)
+        index = 0;
+    const char *message = writable ? NULL : "Cannot read bookmarks.txt";
+    TouchInfo touch = {0};
+    BrowserTap last = {0};
+    Uint32 lastDraw = 0;
+    bool redraw = true;
+    while (AppRunning()) {
+        Input_Update();
+        Touch_Process(&touch);
+        uint32_t input = Input_KeysDown();
+        if (input & (KEY_B | KEY_MINUS) || tapped(touch, 0, 40, 114, 139))
+            break;
+        bool tap = tapped(touch, 0, 140, 1279, FOOTER_Y - 1);
+        if (input || (touch.state == TouchEnded && !tap) || touch.tapType == TapLong)
+            last.pending = false;
+        if (input || touch.state == TouchEnded) {
+            redraw = true;
+            message = writable ? NULL : "Cannot read bookmarks.txt";
+        }
+        if ((input & KEY_Y) || tapped(touch, 1020, 40, 1279, 139)) {
+            int existing = Bookmarks_Index(&list, cwd);
+            if (existing >= 0) {
+                index = existing;
+                message = "Already bookmarked";
+            } else if (list.count == BOOKMARK_LIMIT)
+                message = "All 32 bookmarks are in use";
+            else if (writable && Bookmarks_Add(&list, cwd, ROOT_PATH)) {
+                index = list.count - 1;
+                message = "Folder bookmarked";
+            } else
+                message = "Cannot save bookmarks.txt";
+        } else if (list.count && ((input & KEY_X) || tapped(touch, 550, FOOTER_Y, 795, 719))) {
+            if (writable && Bookmarks_Remove(&list, index)) {
+                if (index && index >= list.count)
+                    --index;
+                message = "Bookmark removed";
+            } else
+                message = "Cannot save bookmarks.txt";
+        } else if (list.count) {
+            if (input & KEY_UP)
+                --index;
+            else if (input & KEY_DOWN)
+                ++index;
+            else if ((input & (KEY_LEFT | KEY_L)) || tapped(touch, 960, FOOTER_Y, 1119, 719))
+                index -= ROWS;
+            else if ((input & (KEY_RIGHT | KEY_R)) || tapped(touch, 1120, FOOTER_Y, 1279, 719))
+                index += ROWS;
+            index = SDL_clamp(index, 0, list.count - 1);
+            bool open = input & KEY_A;
+            if (tap) {
+                int target = index / ROWS * ROWS + (touch.firstTouch.py - 140) / ROW_H;
+                if (target < list.count) {
+                    index = target;
+                    open = touch.tapType == TapShort && BrowserView_DoubleTap(&last, index, SDL_GetTicks());
+                } else
+                    last.pending = false;
+            }
+            if (open) {
+                if (Dirbrowse_Jump(list.paths[index]))
+                    break;
+                message = "Folder unavailable or canceled";
+                Touch_Init(&touch);
+            }
+        }
+        if (redraw || SDL_GetTicks() - lastDraw >= 1000) {
+            drawBookmarks(&list, index, message);
+            lastDraw = SDL_GetTicks();
+            redraw = false;
+        } else
+            SDL_Delay(5);
+    }
 }
 
 static void formatTime(char out[32], time_t timestamp) {

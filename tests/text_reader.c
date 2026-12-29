@@ -59,6 +59,13 @@ static void searchTests(void) {
     assert(r.spans[0].left == 61 && r.spans[0].right == 64 && r.spans[1].right == 3);
     assert(Text_Find(&r, "find-me", 0, false, NULL, &match) == FIND_MATCH);
     assert(!strcmp(r.lines[0], "00250 FIND-ME"));
+    uint32_t top = r.top;
+    assert(Text_Reflow(&r, 6, 32, width, stopIndex) == FIND_CANCELED);
+    assert(r.top == top && r.rows == 10 && r.width == 64 && !strcmp(r.lines[0], "00250 FIND-ME"));
+    assert(Text_Reflow(&r, 6, 32, width, NULL) == FIND_MATCH);
+    assert(!strcmp(r.lines[0], "00250 FIND-ME") && r.hitStart == match);
+    assert(r.spans[0].left == 6 && r.spans[0].right == 13);
+    assert(Text_Reflow(&r, 10, 64, width, NULL) == FIND_MATCH);
     assert(Text_Find(&r, "needle", match + 1, false, NULL, &match) == FIND_MATCH);
     assert(match == r.size - 6 && !strcmp(r.lines[9], "NEEDLE"));
     assert(Text_Find(&r, "needle", match - 1, true, NULL, &match) == FIND_MATCH && match == 16381);
@@ -76,6 +83,7 @@ int main(void) {
     Text_Close(&r);
     writeSample("", 0);
     assert(Text_Open(&r, "reader.TXT", 6, 80, width) && !r.count);
+    assert(Text_Reflow(&r, 4, 32, width, NULL) == FIND_MATCH && !r.count);
     Text_Close(&r);
 
     const char sample[] = "\xef\xbb\xbf" "100% %s\r\n\nA\tB\rCafé 界\nWii U";
@@ -101,6 +109,11 @@ int main(void) {
     assert(!strcmp(r.lines[0], "alpha ") && !strcmp(r.lines[1], "beta"));
     assert(!strcmp(r.lines[2], "WWW") && !strcmp(r.lines[3], "WWW"));
     assert(!strcmp(r.lines[4], "界界界界界界") && !strcmp(r.lines[5], "界"));
+    assert(Text_Reflow(&r, 2, 5, width, NULL) == FIND_MATCH);
+    assert(Text_Scroll(&r, 2));
+    uint32_t anchor = r.starts[r.top];
+    assert(Text_Reflow(&r, 3, 8, width, NULL) == FIND_MATCH);
+    assert(r.starts[r.top] <= anchor && r.end > anchor);
     Text_Close(&r);
 
     FILE *f = fopen("reader.TXT", "wb");

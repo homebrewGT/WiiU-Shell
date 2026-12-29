@@ -40,7 +40,7 @@ static bool findProgress(uint32_t pos, uint32_t size, bool positioning) {
         drawTime = now;
         SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
         SDL_DrawTextf(RENDERER, Roboto, 340, 340, config_dark_theme ? WHITE : BLACK,
-                      "%s   %u%%     B   Cancel", positioning ? "Opening match" : "Searching",
+                      "%s   %u%%     B   Cancel", positioning ? "Formatting text" : "Searching",
                       (unsigned)((uint64_t)pos * 100 / size));
         SDL_RenderPresent(RENDERER);
     }
@@ -70,13 +70,18 @@ static void findInReader(TextReader *r, ReaderSearch *search, bool previous) {
     }
 }
 
+static FC_Font *readerFont(void) {
+    return config_text_size == 0 ? Roboto_small : config_text_size == 2 ? Roboto_large : Roboto;
+}
+
 static int glyphWidth(const char *glyph) {
-    static int ascii[128];
+    static int cache[3][128];
+    int *ascii = cache[config_text_size];
     unsigned char c = (unsigned char)glyph[0];
     if (c >= 128)
-        return FC_GetWidth(Roboto, "%s", glyph);
+        return FC_GetWidth(readerFont(), "%s", glyph);
     if (!ascii[c])
-        ascii[c] = FC_GetWidth(Roboto, "%s", glyph);
+        ascii[c] = FC_GetWidth(readerFont(), "%s", glyph);
     return ascii[c];
 }
 
@@ -90,12 +95,14 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
     StatusBar_DisplayTime();
     SDL_DrawImage(RENDERER, icon_back, 40, 66);
     if (search->query[0]) {
-        SDL_DrawLabel(Roboto_small, 120, 51, 910, WHITE, name, false);
+        SDL_DrawLabel(Roboto_small, 120, 51, 645, WHITE, name, false);
         char label[320];
         snprintf(label, sizeof(label), "%s   %s", search->status ? search->status : "Find", search->query);
-        SDL_DrawLabel(Roboto, 120, 89, 910, WHITE, label, false);
+        SDL_DrawLabel(Roboto, 120, 89, 645, WHITE, label, false);
     } else
-        SDL_DrawLabel(Roboto_large, 120, 90 - FC_GetLineHeight(Roboto_large) / 2, 910, WHITE, name, false);
+        SDL_DrawLabel(Roboto_large, 120, 90 - FC_GetLineHeight(Roboto_large) / 2, 645, WHITE, name, false);
+    static const char *sizes[] = {"Aa   Small", "Aa   Medium", "Aa   Large"};
+    SDL_DrawLabel(Roboto, 825, 90 - FC_GetLineHeight(Roboto) / 2, 214, WHITE, sizes[config_text_size], false);
     if (ok && r->count)
         SDL_DrawText(RENDERER, Roboto, 1100, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "+   Find");
     SDL_DrawRect(RENDERER, 0, FOOTER, 1280, 720 - FOOTER, panel);
@@ -114,7 +121,7 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
                 if (span.right > span.left)
                     SDL_DrawRect(RENDERER, 48 + span.left, y + step - 5, span.right - span.left, 3, accent);
             }
-            SDL_DrawText(RENDERER, Roboto, 48, y, ink, r->lines[i]);
+            SDL_DrawText(RENDERER, readerFont(), 48, y, ink, r->lines[i]);
         }
         int y = 682 - FC_GetLineHeight(Roboto_small) / 2;
         if (search->query[0]) {
@@ -135,7 +142,8 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
 }
 
 void Menu_ReadText(const char *path) {
-    int step = FC_GetLineHeight(Roboto) + 7;
+    int initialSize = config_text_size;
+    int step = FC_GetLineHeight(readerFont()) + 7;
     int rows = SDL_clamp((FOOTER - BODY_Y) / step, 1, TEXT_ROWS);
     TextReader *r = malloc(sizeof(*r));
     bool ok = r && Text_Open(r, path, rows, BODY_WIDTH, glyphWidth);
@@ -153,6 +161,23 @@ void Menu_ReadText(const char *path) {
                                        tapped_inside(touch, 0, FOOTER, 200, 720))))
             break;
 
+        bool cycle = tap && tapped_inside(touch, 785, 40, 1049, 139);
+        if (ok && (cycle || (input & (KEY_ZL | KEY_ZR)))) {
+            int old = config_text_size;
+            config_text_size = cycle ? (old + 1) % 3 : SDL_clamp(old + ((input & KEY_ZR) ? 1 : -1), 0, 2);
+            if (config_text_size != old) {
+                int newStep = FC_GetLineHeight(readerFont()) + 7;
+                int newRows = SDL_clamp((FOOTER - BODY_Y) / newStep, 1, TEXT_ROWS);
+                pollTime = drawTime = SDL_GetTicks();
+                if (Text_Reflow(r, newRows, BODY_WIDTH, glyphWidth, findProgress) == FIND_MATCH) {
+                    rows = newRows;
+                    step = newStep;
+                } else
+                    config_text_size = old;
+                redraw = true;
+            }
+        }
+
         bool find = (input & KEY_PLUS) || (tap && tapped_inside(touch, 1050, 40, 1279, 139));
         bool previous = (input & KEY_Y) || (tap && tapped_inside(touch, 201, FOOTER, 389, 719));
         bool next = (input & KEY_X) || (tap && tapped_inside(touch, 390, FOOTER, 579, 719));
@@ -161,6 +186,7 @@ void Menu_ReadText(const char *path) {
                 char query[256];
                 if (OSK_Display("Find in file", search.query, query)) {
                     search = (ReaderSearch){0};
+                    r->hitStart = r->hitEnd = 0;
                     strcpy(search.query, query);
                     findInReader(r, &search, false);
                 }
@@ -210,4 +236,6 @@ void Menu_ReadText(const char *path) {
         Text_Close(r);
         free(r);
     }
+    if (config_text_size != initialSize)
+        Config_Save(config_dark_theme, config_sort_by);
 }

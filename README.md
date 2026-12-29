@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.2.0-test3** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.2.0-test4** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -26,6 +26,11 @@ Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
+
+## New in 1.2.0-test4
+
+- Save up to 32 [folder bookmarks](#folder-bookmarks) and jump between them with a copy or move queued.
+- Choose small, medium or large text while [reading a file](#reading-text). The app remembers your choice.
 
 ## Touch navigation in 1.2.0-test3
 
@@ -78,6 +83,7 @@ highlight with Up or Down only scrolls when it reaches the edge of the list.
 | File actions | **X**, tap the actions icon, or long-press an item |
 | Find files and folders | **+** or tap **Search** |
 | Paste a pending copy or move | **R** or tap **Paste here** |
+| Folder bookmarks | **Minus → Up → A** or tap **Bookmarks** in the sidebar |
 | Open the sidebar | **Minus** or tap the top-left menu |
 | Exit | **Minus → Down → A** or tap **Exit** in the sidebar |
 
@@ -86,6 +92,20 @@ sorting with the largest or smallest files first. Folders stay ahead of files.
 The app calculates folder totals only when requested in Properties. A normal
 exit saves the last folder and returns to the Wii U Menu on Aroma or to
 Homebrew Launcher when launched there.
+
+## Folder bookmarks
+
+Open the folder you want to save, then choose **Minus → Bookmarks**.
+Press **Y** or tap **Add here**. The app saves the current folder, even
+if another folder is highlighted. Adding it again selects the saved entry.
+
+Select a bookmark with **Up / Down** or one tap. Press **A** or double-tap to
+open it. Use **Left / Right** or **Prev / Next** for pages. Press **B** to
+return. **X** or **Remove** removes the shortcut and leaves its folder intact.
+
+Bookmarks are stored in `sd:/wiiu/WiiU-Shell/bookmarks.txt`. If you rename
+or move a folder, remove its old shortcut and add the new location. A missing
+folder leaves the browser and clipboard unchanged.
 
 ## Search, properties and actions
 
@@ -120,6 +140,10 @@ with or without a byte order mark, tabs and Windows, Unix or classic Mac
 line endings. Invalid UTF-8 bytes appear as question marks. Available glyphs
 depend on the Wii U system font.
 
+- Tap **Aa** to cycle between small, medium and large text. Press **ZL** to
+  shrink or **ZR** to enlarge. The reader keeps the visible match or current
+  passage on screen. For a long file, press **B** during formatting to cancel
+  and keep the previous size. Closing the reader saves the size in `config.cfg`.
 - Drag or hold **Up / Down** to scroll one line at a time.
 - Tap **Prev / Next**, press **Left / Right**, or use **L / R** to page.
 - Tap **Find** or press **+** to search from the beginning of this file. The

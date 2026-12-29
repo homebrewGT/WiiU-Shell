@@ -1,6 +1,7 @@
 #include "SDL_helper.h"
 #include "archive.h"
 #include "common.h"
+#include "bookmarks.h"
 #include "config.h"
 #include "dirbrowse.h"
 #include "input_helper.h"
@@ -184,6 +185,19 @@ int Dirbrowse_Navigate(bool parent) {
     }
     strcpy(cwd, target);
     return 0;
+}
+
+bool Dirbrowse_Jump(const char *path) {
+    if (!Bookmarks_Valid(path, ROOT_PATH))
+        return false;
+    if (!strcmp(path, cwd))
+        return true;
+    if (!readDirectory(&listing, path, true))
+        return false;
+    strcpy(cwd, path);
+    memset(parentViews, 0, sizeof(parentViews));
+    browserView = (BrowserView){0};
+    return true;
 }
 
 // Select a result without executing it. Commit the directory change only
