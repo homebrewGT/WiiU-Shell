@@ -73,7 +73,7 @@ static void Music_HandlePause(bool *status) {
 
 void Menu_PlayMusic(char *path) {
     Textures_LoadMusic();
-    selection = position;
+    selection = browserView.selected;
     srand((unsigned)time(NULL));
     Music_Play(path);
 

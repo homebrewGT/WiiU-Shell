@@ -15,7 +15,7 @@
 int multi_select_index;
 char multi_select_dir[512];
 char multi_select_paths[MAX_SELECTED][512];
-int initialPosition, position;
+BrowserView browserView;
 Listing listing;
 
 static Uint32 lastUpdate, lastPoll;
@@ -53,10 +53,7 @@ void Dirbrowse_PopulateFiles(bool clear) {
         free(listing.items);
         listing = (Listing){0};
     }
-    if (clear || !listing.count)
-        position = 0;
-    else if (position >= listing.count)
-        position = listing.count - 1;
+    BrowserView_Select(&browserView, clear ? 0 : browserView.selected, listing.count);
 }
 
 File *Dirbrowse_GetFileIndex(int index) {
@@ -100,12 +97,12 @@ void Dirbrowse_DisplayFiles(void) {
         circleRGBA(RENDERER, 1016, 85, r, 255, 255, 255, 255);
     SDL_DrawText(RENDERER, Roboto, 1055, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "Search");
 
-    int first = position < FILES_PER_PAGE ? 0 : position + 1 - FILES_PER_PAGE;
+    int first = browserView.first;
     for (int i = first; i < listing.count && i < first + FILES_PER_PAGE; ++i) {
         File *file = &listing.items[i];
-        int y = 140 + 73 * (i - first);
-        if (i == position)
-            SDL_DrawRect(RENDERER, 0, y, 1280, 73, config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
+        int y = FILE_LIST_Y + FILE_ROW_HEIGHT * (i - first);
+        if (i == browserView.selected)
+            SDL_DrawRect(RENDERER, 0, y, 1280, FILE_ROW_HEIGHT, config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
 
         SDL_Texture *check = config_dark_theme ? icon_uncheck_dark : icon_uncheck;
         if (Dirbrowse_SelectionIndex(file) >= 0)
@@ -123,13 +120,13 @@ void Dirbrowse_DisplayFiles(void) {
         }
         const char *label = !strcmp(file->name, "..") ? "Parent folder" : file->name;
         int height = FC_GetLineHeight(Roboto);
-        SDL_DrawLabel(Roboto, 170, y + (73 - height) / 2, nameRight - 170,
+        SDL_DrawLabel(Roboto, 170, y + (FILE_ROW_HEIGHT - height) / 2, nameRight - 170,
                       config_dark_theme ? WHITE : BLACK, label, false);
     }
 }
 
 void Dirbrowse_OpenFile(void) {
-    File *file = Dirbrowse_GetFileIndex(position);
+    File *file = Dirbrowse_GetFileIndex(browserView.selected);
     if (!file)
         return;
     if (file->isDir) {
@@ -151,7 +148,7 @@ void Dirbrowse_OpenFile(void) {
 }
 
 int Dirbrowse_Navigate(bool parent) {
-    File *file = Dirbrowse_GetFileIndex(position);
+    File *file = Dirbrowse_GetFileIndex(browserView.selected);
     char target[sizeof(cwd)];
     if (parent || (file && !strcmp(file->name, ".."))) {
         if (!strcmp(cwd, ROOT_PATH) || strlen(cwd) <= strlen(ROOT_PATH))
@@ -171,7 +168,7 @@ int Dirbrowse_Navigate(bool parent) {
     if (!readDirectory(&listing, target, true))
         return -1;
     strcpy(cwd, target);
-    position = 0;
+    browserView = (BrowserView){0};
     return 0;
 }
 
@@ -197,8 +194,9 @@ bool Dirbrowse_Reveal(const char *path) {
                 free(listing.items);
                 listing = next;
                 strcpy(cwd, parent);
+                browserView = (BrowserView){0};
             }
-            position = i;
+            BrowserView_Select(&browserView, i, listing.count);
             return true;
         }
     }

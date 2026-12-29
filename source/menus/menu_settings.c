@@ -123,7 +123,7 @@ static void Menu_DisplaySortSettings(void) {
     }
     if (oldSort != config_sort_by) {
         Listing_Sort(&listing, config_sort_by);
-        position = 0;
+        browserView = (BrowserView){0};
     }
 }
 

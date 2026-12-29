@@ -1,5 +1,3 @@
-#include <math.h>
-
 #include "SDL_helper.h"
 #include "common.h"
 #include "config.h"
@@ -13,7 +11,6 @@
 #include "status_bar.h"
 #include "textures.h"
 #include "touch_helper.h"
-#include "utils.h"
 
 #define MENUBAR_X_BOUNDARY 0
 static float menubar_x = -400.0;
@@ -85,7 +82,7 @@ static void Menu_DisplayMenuBar(void) {
 }
 
 static void Menu_HandleMultiSelect(void) {
-    File *file = Dirbrowse_GetFileIndex(position);
+    File *file = Dirbrowse_GetFileIndex(browserView.selected);
     char path[512];
     if (!file || !Listing_MakePath(path, cwd, file->name))
         return;
@@ -119,17 +116,17 @@ static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
         return;
     }
 
-    if (listing.count) {
-        if (input & KEY_UP)
-            position--;
-        else if (input & KEY_DOWN)
-            position++;
-        Utils_SetMax(&position, 0, listing.count - 1);
-        Utils_SetMin(&position, listing.count - 1, 0);
+    if (listing.count && (input & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT))) {
+        int index = browserView.selected;
         if (input & KEY_LEFT)
-            position = 0;
+            index = 0;
         else if (input & KEY_RIGHT)
-            position = listing.count - 1;
+            index = listing.count - 1;
+        else if (input & KEY_UP)
+            index = index ? index - 1 : listing.count - 1;
+        else if (input & KEY_DOWN)
+            index = (index + 1) % listing.count;
+        BrowserView_Select(&browserView, index, listing.count);
     }
     if (input & KEY_X)
         MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
@@ -139,40 +136,31 @@ static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
         Dirbrowse_OpenFile();
     else if (input & KEY_B)
         Dirbrowse_Navigate(true);
+    static BrowserView dragStart;
+    if (touchInfo.state == TouchStart)
+        dragStart = browserView;
     if (input)
         return;
 
-    if (touchInfo.state == TouchStart && tapped_inside(touchInfo, 0, 140, 1280, 720))
-        initialPosition = SDL_max(position, FILES_PER_PAGE - 1);
-    else if (touchInfo.state == TouchMoving && touchInfo.tapType == TapNone && tapped_inside(touchInfo, 0, 140, 1280, 720)) {
-        int lastPosition = listing.count - 1;
-        if (lastPosition < 8)
-            return;
-        position = initialPosition + floor(((double) touchInfo.firstTouch.py - (double) touchInfo.prevTouch.py) / 73);
-
-        if (position < 7)
-            position = 7;
-        else if (position >= lastPosition)
-            position = lastPosition;
+    if (touchInfo.state == TouchMoving && touchInfo.tapType == TapNone &&
+        tapped_inside(touchInfo, 0, FILE_LIST_Y, 1280, 719)) {
+        int pixels = (int)touchInfo.firstTouch.py - (int)touchInfo.prevTouch.py;
+        browserView = BrowserView_Drag(dragStart, pixels, listing.count);
     } else if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
         if (tapped_inside(touchInfo, (1260 - 64), 58, (1260 - 64) + 64, (58 + 64))) {
             MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
         } else if (tapped_inside(touchInfo, 20, 66, 68, 114)) {
             openMenuBar();
-        } else if (touchInfo.firstTouch.py >= 140) {
-            int tapped_selection = floor(((double) touchInfo.firstTouch.py - 140) / 73);
-
-            if (position > 7)
-                tapped_selection += position - 7;
-
-            if (tapped_selection >= listing.count)
+        } else {
+            int index = BrowserView_HitTest(browserView, touchInfo.firstTouch.py, listing.count);
+            if (index < 0)
                 return;
-            position = tapped_selection;
+            BrowserView_Select(&browserView, index, listing.count);
 
             if (touchInfo.firstTouch.px <= 80) {
                 Menu_HandleMultiSelect();
             } else {
-                if ((strcmp(cwd, ROOT_PATH) != 0 && position == 0) || touchInfo.tapType == TapShort) {
+                if ((strcmp(cwd, ROOT_PATH) != 0 && index == 0) || touchInfo.tapType == TapShort) {
                     Dirbrowse_OpenFile();
                 } else if (touchInfo.tapType == TapLong)
                     MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;

@@ -13,7 +13,6 @@ extern FC_Font *Roboto_large, *Roboto, *Roboto_small;
 
 #define ROOT_PATH      "/vol/external01/"
 #define START_PATH     ROOT_PATH
-#define FILES_PER_PAGE 8
 
 extern int MENU_DEFAULT_STATE;
 extern int BROWSE_STATE;

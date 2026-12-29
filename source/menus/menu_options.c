@@ -105,7 +105,7 @@ static void FileOptions_CreateFolder(void) {
 }
 
 static void FileOptions_Rename(void) {
-    File *file = Dirbrowse_GetFileIndex(position);
+    File *file = Dirbrowse_GetFileIndex(browserView.selected);
     char oldPath[512], newPath[512], name[256];
     if (!file || !Listing_MakePath(oldPath, cwd, file->name)) {
         notify("Select a file or folder to rename", NULL);
@@ -137,7 +137,7 @@ static void HandleDelete(void) {
             }
         }
     } else {
-        File *file = Dirbrowse_GetFileIndex(position);
+        File *file = Dirbrowse_GetFileIndex(browserView.selected);
         char path[512];
         if (!file || !Listing_MakePath(path, cwd, file->name))
             error = EINVAL;
@@ -224,7 +224,7 @@ static void queueTransfer(bool move) {
     if (multi_select_index && !strcmp(multi_select_dir, cwd)) {
         error = Clipboard_Set(&clipboard, multi_select_paths, multi_select_index, move);
     } else {
-        File *file = Dirbrowse_GetFileIndex(position);
+        File *file = Dirbrowse_GetFileIndex(browserView.selected);
         char path[1][512];
         if (!file || !Listing_MakePath(path[0], cwd, file->name)) {
             notify("Select a file or folder first", NULL);
@@ -293,7 +293,7 @@ static void activateOption(void) {
         case 4: queueTransfer(true); break;
         case 5:
             if ((!multi_select_index || strcmp(multi_select_dir, cwd)) &&
-                (!listing.count || !strcmp(listing.items[position].name, ".."))) {
+                (!listing.count || !strcmp(listing.items[browserView.selected].name, ".."))) {
                 notify("Select a file or folder to delete", NULL);
                 break;
             }

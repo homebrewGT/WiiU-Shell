@@ -1,9 +1,9 @@
 #pragma once
 
+#include "browser_view.h"
 #include "listing.h"
 
-extern int initialPosition;
-extern int position;
+extern BrowserView browserView;
 extern Listing listing;
 #define MAX_SELECTED 256
 extern int multi_select_index;

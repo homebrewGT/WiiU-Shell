@@ -185,7 +185,7 @@ static void field(int row, const char *label, const char *value) {
 }
 
 void Menu_Properties(void) {
-    File *file = Dirbrowse_GetFileIndex(position);
+    File *file = Dirbrowse_GetFileIndex(browserView.selected);
     if (!file)
         return;
     char path[512], parent[512];

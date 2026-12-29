@@ -7,7 +7,7 @@
 #include "touch_helper.h"
 
 void Gallery_DisplayImage(char *path) {
-    int selection = position;
+    int selection = browserView.selected;
     SDL_Texture *image = NULL;
     int width = 0, height = 0;
     float zoom = 1.0f;

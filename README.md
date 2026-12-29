@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.1.0** · [Download the release](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.1.1-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -13,9 +13,8 @@ See [developers and credits](#developers-and-credits) for the other contributors
 
 ## Install or update
 
-Download [Aroma](https://raw.githubusercontent.com/homebrewGT/WiiU-Shell/46788cf017c4f4c6d2159d17f2e8d55a33e73aa2/WiiU-Shell-Enhanced-1.1.0-Aroma.zip)
-or [RPX](https://raw.githubusercontent.com/homebrewGT/WiiU-Shell/46788cf017c4f4c6d2159d17f2e8d55a33e73aa2/WiiU-Shell-Enhanced-1.1.0-RPX.zip)
-for your loader. Back up your existing build and important files. Extract **one** package at
+Choose the Aroma or RPX test package for your loader.
+Back up your existing build and important files. Extract **one** package at
 the root of your SD card. For a manual installation, use the following paths.
 
 | Loader | Files in `sd:/wiiu/apps/WiiU-Shell/` |
@@ -27,6 +26,12 @@ Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
+
+## Touch selection in 1.1.1-test
+
+Tapping a checkbox or holding a visible row to open Actions keeps that row
+in place. Dragging starts from the current scroll position. Moving the
+highlight with Up or Down only scrolls when it reaches the edge of the list.
 
 ## What changed in 1.1.0
 

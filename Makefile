@@ -38,8 +38,8 @@ ROMFS		:=	romfs
 
 VERSION_MAJOR := 1
 VERSION_MINOR := 1
-VERSION_MICRO := 0
-APP_VERSION := $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
+VERSION_MICRO := 1
+APP_VERSION := $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)-test
 
 #-------------------------------------------------------------------------------
 # options for code generation

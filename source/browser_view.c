@@ -1,0 +1,40 @@
+#include "browser_view.h"
+
+static int clamp(int value, int min, int max) {
+    return value < min ? min : value > max ? max : value;
+}
+
+static int lastPage(int count) {
+    return count > FILES_PER_PAGE ? count - FILES_PER_PAGE : 0;
+}
+
+void BrowserView_Select(BrowserView *view, int index, int count) {
+    if (count <= 0) {
+        *view = (BrowserView){0};
+        return;
+    }
+    view->selected = clamp(index, 0, count - 1);
+    view->first = clamp(view->first, 0, lastPage(count));
+    if (view->selected < view->first)
+        view->first = view->selected;
+    else if (view->selected - view->first >= FILES_PER_PAGE)
+        view->first = view->selected - FILES_PER_PAGE + 1;
+}
+
+int BrowserView_HitTest(BrowserView view, int y, int count) {
+    if (y < FILE_LIST_Y || y >= 720)
+        return -1;
+    int row = (y - FILE_LIST_Y) / FILE_ROW_HEIGHT;
+    int index = view.first + row;
+    return row < FILES_PER_PAGE && index < count ? index : -1;
+}
+
+BrowserView BrowserView_Drag(BrowserView start, int pixels, int count) {
+    if (count <= 0)
+        return (BrowserView){0};
+    // Use the original page throughout the gesture. Integer division ignores
+    // partial rows in either direction, including small downward movements.
+    int first = clamp(start.first + pixels / FILE_ROW_HEIGHT, 0, lastPage(count));
+    int last = count < FILES_PER_PAGE ? count - 1 : first + FILES_PER_PAGE - 1;
+    return (BrowserView){first, clamp(start.selected, first, last)};
+}
