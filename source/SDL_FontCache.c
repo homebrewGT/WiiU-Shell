@@ -936,8 +936,9 @@ Uint8 FC_SetGlyphCacheLevel(FC_Font *font, int cache_level, FC_Image *cache_text
 FC_Font *FC_CreateFont(void) {
     FC_Font *font;
 
-    font = (FC_Font *) malloc(sizeof(FC_Font));
-    memset(font, 0, sizeof(FC_Font));
+    font = (FC_Font *) calloc(1, sizeof(FC_Font));
+    if (!font)
+        return NULL;
 
     FC_Init(font);
     ++NUM_EXISTING_FONTS;
@@ -1123,9 +1124,8 @@ Uint8 FC_LoadFont_RW(FC_Font *font, FC_Target *renderer, SDL_RWops *file_rwops_t
     ttf = TTF_OpenFontRW(file_rwops_ttf, own_rwops, pointSize);
 
     if (ttf == NULL) {
+        // TTF_OpenFontRW also closes an owned stream on failure.
         FC_Log("Unable to load TrueType font: %s \n", TTF_GetError());
-        if (own_rwops)
-            SDL_RWclose(file_rwops_ttf);
         return 0;
     }
 

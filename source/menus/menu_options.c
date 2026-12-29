@@ -317,16 +317,20 @@ void Menu_ControlOptions(uint32_t input, TouchInfo touchInfo) {
         return;
     }
     if ((input & KEY_Y) || (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
-                            tapped_inside(touchInfo, 625, 90, 925, 181))) {
+                            tapped_inside(touchInfo, 580, 90, 925, 181))) {
         File *file = Dirbrowse_GetFileIndex(browserView.selected);
         char path[512];
-        if (file && !file->isDir) {
-            if (Listing_MakePath(path, cwd, file->name)) {
-                MENU_DEFAULT_STATE = MENU_STATE_HOME;
-                Menu_ReadText(path);
-            } else
-                notify("The path is too long", NULL);
-        }
+        if (!file || !strcmp(file->name, ".."))
+            return;
+        MENU_DEFAULT_STATE = MENU_STATE_HOME;
+        if (!Listing_MakePath(path, cwd, file->name))
+            notify("The path is too long", NULL);
+        else if (file->isDir) {
+            // Listing_MakePath reserves one byte for the folder separator.
+            strcat(path, "/");
+            notify(Menu_BookmarkFolder(path), file->name);
+        } else
+            Menu_ReadText(path);
         return;
     }
     if (input & KEY_R) {
@@ -367,8 +371,9 @@ void Menu_DisplayOptions(void) {
     SDL_Color accent = config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR;
     SDL_DrawText(RENDERER, Roboto, 370, 125, accent, "Actions");
     File *file = Dirbrowse_GetFileIndex(browserView.selected);
-    if (file && !file->isDir)
-        SDL_DrawLabel(Roboto, 654, 125, 255, accent, "Y   Open as text", false);
+    if (file && strcmp(file->name, ".."))
+        SDL_DrawLabel(Roboto, 615, 125, 295, accent,
+                      file->isDir ? "Y   Bookmark folder" : "Y   Open as text", false);
     SDL_DrawText(RENDERER, Roboto_small, 820, 598, accent, "CLOSE");
     SDL_DrawRect(RENDERER, 354 + row * 284, 188 + column * 102, 284, 101,
                  config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);

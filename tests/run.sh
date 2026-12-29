@@ -41,7 +41,7 @@ if [ -z "${TEST_LAYOUT_FLAGS:-}" ] && command -v pkg-config >/dev/null &&
 fi
 if [ -n "${TEST_LAYOUT_FLAGS:-}" ]; then
     ${CC:-cc} -std=gnu11 -g -fsanitize=address,undefined -ffunction-sections -Wl,--gc-sections \
-        -Iinclude tests/layout.c source/SDL_helper.c source/SDL_FontCache.c \
+        -Iinclude tests/layout.c source/config.c source/SDL_helper.c source/SDL_FontCache.c \
         $TEST_LAYOUT_FLAGS -lm -o "$work/layout"
     "$work/layout"
 fi

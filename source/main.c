@@ -66,6 +66,21 @@ static void Term_Services(void) {
     romfsExit();
 }
 
+static void *fontData;
+static uint32_t fontSize;
+
+FC_Font *LoadSystemFont(int points) {
+    FC_Font *font = FC_CreateFont();
+    if (!font)
+        return NULL;
+    SDL_RWops *source = SDL_RWFromConstMem(fontData, fontSize);
+    if (!source || !FC_LoadFont_RW(font, RENDERER, source, 1, points, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL)) {
+        FC_FreeFont(font);
+        return NULL;
+    }
+    return font;
+}
+
 static bool Init_Services(void) {
     initState();
     romfsInit();
@@ -99,20 +114,12 @@ static bool Init_Services(void) {
     Mix_Init(MIX_INIT_FLAC | MIX_INIT_MOD | MIX_INIT_MP3 | MIX_INIT_OGG | MIX_INIT_MID);
     Mix_OpenAudio(44100, MIX_DEFAULT_FORMAT, MIX_DEFAULT_CHANNELS, 4096);
 
-    void *fontData = NULL;
-    uint32_t fontSize = 0;
     if (!OSGetSharedData(OS_SHAREDDATATYPE_FONT_STANDARD, 0, &fontData, &fontSize) || TTF_Init())
         return false;
-    Roboto_large = FC_CreateFont();
-    Roboto = FC_CreateFont();
-    Roboto_small = FC_CreateFont();
+    Roboto_large = LoadSystemFont(config_text_points[TEXT_LARGE]);
+    Roboto = LoadSystemFont(config_text_points[TEXT_MEDIUM]);
+    Roboto_small = LoadSystemFont(config_text_points[TEXT_SMALL]);
     if (!Roboto_large || !Roboto || !Roboto_small)
-        return false;
-    if (!FC_LoadFont_RW(Roboto_large, RENDERER, SDL_RWFromMem(fontData, fontSize), 1, 30, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL))
-        return false;
-    if (!FC_LoadFont_RW(Roboto, RENDERER, SDL_RWFromMem(fontData, fontSize), 1, 25, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL))
-        return false;
-    if (!FC_LoadFont_RW(Roboto_small, RENDERER, SDL_RWFromMem(fontData, fontSize), 1, 20, SCREEN_COLOR_BLACK, TTF_STYLE_NORMAL))
         return false;
 
     Textures_Load();

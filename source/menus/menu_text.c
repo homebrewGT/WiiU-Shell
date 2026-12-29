@@ -70,18 +70,31 @@ static void findInReader(TextReader *r, ReaderSearch *search, bool previous) {
     }
 }
 
-static FC_Font *readerFont(void) {
-    return config_text_size == 0 ? Roboto_small : config_text_size == 2 ? Roboto_large : Roboto;
+// The three UI fonts are shared. Keep an extra size only while reading.
+static FC_Font *bodyFont;
+
+static FC_Font *fontForSize(int size) {
+    switch (size) {
+        case TEXT_SMALL: return Roboto_small;
+        case TEXT_MEDIUM: return Roboto;
+        case TEXT_LARGE: return Roboto_large;
+        default: return LoadSystemFont(config_text_points[size]);
+    }
+}
+
+static void releaseBodyFont(FC_Font *font) {
+    if (font && font != Roboto_small && font != Roboto && font != Roboto_large)
+        FC_FreeFont(font);
 }
 
 static int glyphWidth(const char *glyph) {
-    static int cache[3][128];
+    static int cache[TEXT_SIZE_COUNT][128];
     int *ascii = cache[config_text_size];
     unsigned char c = (unsigned char)glyph[0];
     if (c >= 128)
-        return FC_GetWidth(readerFont(), "%s", glyph);
+        return FC_GetWidth(bodyFont, "%s", glyph);
     if (!ascii[c])
-        ascii[c] = FC_GetWidth(readerFont(), "%s", glyph);
+        ascii[c] = FC_GetWidth(bodyFont, "%s", glyph);
     return ascii[c];
 }
 
@@ -101,8 +114,9 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
         SDL_DrawLabel(Roboto, 120, 89, 645, WHITE, label, false);
     } else
         SDL_DrawLabel(Roboto_large, 120, 90 - FC_GetLineHeight(Roboto_large) / 2, 645, WHITE, name, false);
-    static const char *sizes[] = {"Aa   Small", "Aa   Medium", "Aa   Large"};
-    SDL_DrawLabel(Roboto, 825, 90 - FC_GetLineHeight(Roboto) / 2, 214, WHITE, sizes[config_text_size], false);
+    char sizeLabel[32];
+    snprintf(sizeLabel, sizeof(sizeLabel), "Aa   %d pt", config_text_points[config_text_size]);
+    SDL_DrawLabel(Roboto, 825, 90 - FC_GetLineHeight(Roboto) / 2, 214, WHITE, sizeLabel, false);
     if (ok && r->count)
         SDL_DrawText(RENDERER, Roboto, 1100, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "+   Find");
     SDL_DrawRect(RENDERER, 0, FOOTER, 1280, 720 - FOOTER, panel);
@@ -121,7 +135,7 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
                 if (span.right > span.left)
                     SDL_DrawRect(RENDERER, 48 + span.left, y + step - 5, span.right - span.left, 3, accent);
             }
-            SDL_DrawText(RENDERER, readerFont(), 48, y, ink, r->lines[i]);
+            SDL_DrawText(RENDERER, bodyFont, 48, y, ink, r->lines[i]);
         }
         int y = 682 - FC_GetLineHeight(Roboto_small) / 2;
         if (search->query[0]) {
@@ -142,8 +156,13 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
 }
 
 void Menu_ReadText(const char *path) {
+    bodyFont = fontForSize(config_text_size);
+    if (!bodyFont) {
+        config_text_size = TEXT_MEDIUM;
+        bodyFont = Roboto;
+    }
     int initialSize = config_text_size;
-    int step = FC_GetLineHeight(readerFont()) + 7;
+    int step = FC_GetLineHeight(bodyFont) + 7;
     int rows = SDL_clamp((FOOTER - BODY_Y) / step, 1, TEXT_ROWS);
     TextReader *r = malloc(sizeof(*r));
     bool ok = r && Text_Open(r, path, rows, BODY_WIDTH, glyphWidth);
@@ -164,16 +183,25 @@ void Menu_ReadText(const char *path) {
         bool cycle = tap && tapped_inside(touch, 785, 40, 1049, 139);
         if (ok && (cycle || (input & (KEY_ZL | KEY_ZR)))) {
             int old = config_text_size;
-            config_text_size = cycle ? (old + 1) % 3 : SDL_clamp(old + ((input & KEY_ZR) ? 1 : -1), 0, 2);
-            if (config_text_size != old) {
-                int newStep = FC_GetLineHeight(readerFont()) + 7;
+            int size = cycle ? (old + 1) % TEXT_SIZE_COUNT :
+                       SDL_clamp(old + ((input & KEY_ZR) ? 1 : -1), 0, TEXT_SIZE_COUNT - 1);
+            FC_Font *candidate = size != old ? fontForSize(size) : NULL;
+            if (candidate) {
+                FC_Font *previousFont = bodyFont;
+                bodyFont = candidate;
+                config_text_size = size;
+                int newStep = FC_GetLineHeight(bodyFont) + 7;
                 int newRows = SDL_clamp((FOOTER - BODY_Y) / newStep, 1, TEXT_ROWS);
                 pollTime = drawTime = SDL_GetTicks();
                 if (Text_Reflow(r, newRows, BODY_WIDTH, glyphWidth, findProgress) == FIND_MATCH) {
+                    releaseBodyFont(previousFont);
                     rows = newRows;
                     step = newStep;
-                } else
+                } else {
+                    releaseBodyFont(candidate);
+                    bodyFont = previousFont;
                     config_text_size = old;
+                }
                 redraw = true;
             }
         }
@@ -236,6 +264,8 @@ void Menu_ReadText(const char *path) {
         Text_Close(r);
         free(r);
     }
+    releaseBodyFont(bodyFont);
+    bodyFont = NULL;
     if (config_text_size != initialSize)
         Config_Save(config_dark_theme, config_sort_by);
 }

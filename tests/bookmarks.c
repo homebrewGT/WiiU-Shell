@@ -18,13 +18,23 @@ int main(void) {
     assert(!mkdir("wiiu", 0777));
     assert(!mkdir(BASE, 0777));
     writeConfig("theme = 1\nsortBy = 3\n");
-    assert(!Config_Load() && config_dark_theme && config_sort_by == 3 && config_text_size == 1);
-    config_text_size = 2;
-    assert(!Config_Save(true, 2));
-    config_text_size = 0;
-    assert(!Config_Load() && config_text_size == 2 && config_sort_by == 2 && config_dark_theme);
+    assert(!Config_Load() && config_dark_theme && config_sort_by == 3 && config_text_size == TEXT_MEDIUM);
+    for (int old = 0; old <= 2; ++old) {
+        char data[80];
+        snprintf(data, sizeof(data), "theme = 1\nsortBy = 2\ntextSize = %d\n", old);
+        writeConfig(data);
+        assert(!Config_Load() && config_text_points[config_text_size] == 20 + old * 5);
+    }
+    for (int size = 0; size < TEXT_SIZE_COUNT; ++size) {
+        if (size)
+            assert(config_text_points[size] > config_text_points[size - 1]);
+        config_text_size = size;
+        assert(!Config_Save(true, 2));
+        config_text_size = -1;
+        assert(!Config_Load() && config_text_size == size && config_sort_by == 2 && config_dark_theme);
+    }
     writeConfig("theme = 0\nsortBy = -1\ntextSize = 88\n");
-    assert(!Config_Load() && config_text_size == 1 && config_sort_by == 0);
+    assert(!Config_Load() && config_text_size == TEXT_MEDIUM && config_sort_by == 0);
     assert(Bookmarks_Load(&list, ROOT) && list.count == 0);
     assert(!Bookmarks_Add(&list, "/vol/other/", ROOT));
     assert(!Bookmarks_Add(&list, ROOT "abc/../", ROOT));

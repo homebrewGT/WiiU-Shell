@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.2.0-test4** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.2.0-test5** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -26,6 +26,11 @@ Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
+
+## New in 1.2.0-test5
+
+- Highlight a folder and use **Actions → Bookmark folder** to save it without entering it. The sidebar still lists your bookmarks.
+- Choose from seven reader sizes, from 16 to 48 pt. Your previous text size carries over. The reader loads the extra sizes on demand.
 
 ## New in 1.2.0-test4
 
@@ -95,9 +100,14 @@ Homebrew Launcher when launched there.
 
 ## Folder bookmarks
 
-Open the folder you want to save, then choose **Minus → Bookmarks**.
-Press **Y** or tap **Add here**. The app saves the current folder, even
-if another folder is highlighted. Adding it again selects the saved entry.
+To save a folder from the list, highlight it and press **X**, or hold its
+name until Actions appears. Press **Y** or tap **Bookmark folder**. This
+saves the highlighted folder and leaves you in the same directory. For
+files, the same shortcut still opens **Open as text**.
+
+Open **Minus → Bookmarks** to browse your saved folders. To save the folder
+you are currently inside, press **Y** or tap **Add here** on this screen.
+Adding it again selects the saved entry without creating a duplicate.
 
 Select a bookmark with **Up / Down** or one tap. Press **A** or double-tap to
 open it. Use **Left / Right** or **Prev / Next** for pages. Press **B** to
@@ -140,8 +150,8 @@ with or without a byte order mark, tabs and Windows, Unix or classic Mac
 line endings. Invalid UTF-8 bytes appear as question marks. Available glyphs
 depend on the Wii U system font.
 
-- Tap **Aa** to cycle between small, medium and large text. Press **ZL** to
-  shrink or **ZR** to enlarge. The reader keeps the visible match or current
+- Tap **Aa** to cycle through 16, 20, 25, 30, 36, 42 and 48 pt. Press **ZL**
+  to shrink or **ZR** to enlarge. The default is 25 pt. The reader keeps the visible match or current
   passage on screen. For a long file, press **B** during formatting to cancel
   and keep the previous size. Closing the reader saves the size in `config.cfg`.
 - Drag or hold **Up / Down** to scroll one line at a time.

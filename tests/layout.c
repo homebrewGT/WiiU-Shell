@@ -4,6 +4,8 @@
 #include <string.h>
 #include "SDL_helper.h"
 #include "common.h"
+#include "config.h"
+#include "text_reader.h"
 
 SDL_Renderer *RENDERER;
 void debugPrintf(const char *fmt, ...) { (void)fmt; }
@@ -62,6 +64,23 @@ int main(void) {
     SDL_DrawLabel(font, 170, 160, 920, WHITE, path, false);
     checkBounds(170, 160, 920, 58, false);
     FC_FreeFont(font);
+    // Verify that the largest full page of each size stays above the footer.
+    for (int size = 0; size < TEXT_SIZE_COUNT; ++size) {
+        font = FC_CreateFont();
+        assert(font && FC_LoadFont(font, RENDERER, "romfs/res/Roboto-Regular.ttf",
+                                   config_text_points[size], WHITE, TTF_STYLE_NORMAL));
+        int step = FC_GetLineHeight(font) + 7;
+        int rows = SDL_clamp((644 - 158) / step, 1, TEXT_ROWS);
+        for (int i = 0; i < rows; ++i)
+            SDL_DrawText(RENDERER, font, 48, 158 + i * step, WHITE, "Ágj 100% reader test");
+        checkBounds(48, 158, 1184, 644 - 158, true);
+        if (size == TEXT_MEDIUM) {
+            assert(FC_GetWidth(font, "Y   Bookmark folder") <= 295);
+            SDL_DrawLabel(font, 615, 125, 295, WHITE, "Y   Bookmark folder", false);
+            checkBounds(615, 125, 295, 56, false);
+        }
+        FC_FreeFont(font);
+    }
     SDL_DestroyRenderer(RENDERER);
     SDL_FreeSurface(surface);
     TTF_Quit();

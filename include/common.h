@@ -10,6 +10,7 @@
 extern SDL_Window *WINDOW;
 extern SDL_Renderer *RENDERER;
 extern FC_Font *Roboto_large, *Roboto, *Roboto_small;
+FC_Font *LoadSystemFont(int points);
 
 #define ROOT_PATH      "/vol/external01/"
 #define START_PATH     ROOT_PATH

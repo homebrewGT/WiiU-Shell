@@ -198,10 +198,34 @@ static void drawBookmarks(const Bookmarks *list, int index, const char *message)
     SDL_RenderPresent(RENDERER);
 }
 
+// Both entry points share the same storage and duplicate handling. Only
+// read the SD card when opening Bookmarks or explicitly adding a shortcut.
+static Bookmarks savedFolders;
+
+static const char *addBookmark(const char *path, int *index) {
+    int existing = Bookmarks_Index(&savedFolders, path);
+    if (existing >= 0) {
+        *index = existing;
+        return "Already bookmarked";
+    }
+    if (savedFolders.count == BOOKMARK_LIMIT)
+        return "All 32 bookmarks are in use";
+    if (!Bookmarks_Add(&savedFolders, path, ROOT_PATH))
+        return "Cannot save bookmarks.txt";
+    *index = savedFolders.count - 1;
+    return "Folder bookmarked";
+}
+
+const char *Menu_BookmarkFolder(const char *path) {
+    int index;
+    if (!Bookmarks_Load(&savedFolders, ROOT_PATH))
+        return "Cannot read bookmarks.txt";
+    return addBookmark(path, &index);
+}
+
 void Menu_Bookmarks(void) {
-    static Bookmarks list;
-    bool writable = Bookmarks_Load(&list, ROOT_PATH);
-    int index = Bookmarks_Index(&list, cwd);
+    bool writable = Bookmarks_Load(&savedFolders, ROOT_PATH);
+    int index = Bookmarks_Index(&savedFolders, cwd);
     if (index < 0)
         index = 0;
     const char *message = writable ? NULL : "Cannot read bookmarks.txt";
@@ -223,25 +247,16 @@ void Menu_Bookmarks(void) {
             message = writable ? NULL : "Cannot read bookmarks.txt";
         }
         if ((input & KEY_Y) || tapped(touch, 1020, 40, 1279, 139)) {
-            int existing = Bookmarks_Index(&list, cwd);
-            if (existing >= 0) {
-                index = existing;
-                message = "Already bookmarked";
-            } else if (list.count == BOOKMARK_LIMIT)
-                message = "All 32 bookmarks are in use";
-            else if (writable && Bookmarks_Add(&list, cwd, ROOT_PATH)) {
-                index = list.count - 1;
-                message = "Folder bookmarked";
-            } else
-                message = "Cannot save bookmarks.txt";
-        } else if (list.count && ((input & KEY_X) || tapped(touch, 550, FOOTER_Y, 795, 719))) {
-            if (writable && Bookmarks_Remove(&list, index)) {
-                if (index && index >= list.count)
+            if (writable)
+                message = addBookmark(cwd, &index);
+        } else if (savedFolders.count && ((input & KEY_X) || tapped(touch, 550, FOOTER_Y, 795, 719))) {
+            if (writable && Bookmarks_Remove(&savedFolders, index)) {
+                if (index && index >= savedFolders.count)
                     --index;
                 message = "Bookmark removed";
             } else
                 message = "Cannot save bookmarks.txt";
-        } else if (list.count) {
+        } else if (savedFolders.count) {
             if (input & KEY_UP)
                 --index;
             else if (input & KEY_DOWN)
@@ -250,25 +265,25 @@ void Menu_Bookmarks(void) {
                 index -= ROWS;
             else if ((input & (KEY_RIGHT | KEY_R)) || tapped(touch, 1120, FOOTER_Y, 1279, 719))
                 index += ROWS;
-            index = SDL_clamp(index, 0, list.count - 1);
+            index = SDL_clamp(index, 0, savedFolders.count - 1);
             bool open = input & KEY_A;
             if (tap) {
                 int target = index / ROWS * ROWS + (touch.firstTouch.py - 140) / ROW_H;
-                if (target < list.count) {
+                if (target < savedFolders.count) {
                     index = target;
                     open = touch.tapType == TapShort && BrowserView_DoubleTap(&last, index, SDL_GetTicks());
                 } else
                     last.pending = false;
             }
             if (open) {
-                if (Dirbrowse_Jump(list.paths[index]))
+                if (Dirbrowse_Jump(savedFolders.paths[index]))
                     break;
                 message = "Folder unavailable or canceled";
                 Touch_Init(&touch);
             }
         }
         if (redraw || SDL_GetTicks() - lastDraw >= 1000) {
-            drawBookmarks(&list, index, message);
+            drawBookmarks(&savedFolders, index, message);
             lastDraw = SDL_GetTicks();
             redraw = false;
         } else
