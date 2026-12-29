@@ -1,3 +1,5 @@
+#include <string.h>
+
 #include "SDL_helper.h"
 #include "common.h"
 #include "config.h"
@@ -16,6 +18,7 @@
 #define MENUBAR_X_BOUNDARY 0
 static float menubar_x = -400.0;
 enum { SIDE_USAGE, SIDE_BOOKMARKS, SIDE_SETTINGS, SIDE_EXIT, SIDE_COUNT };
+enum { SIDE_TOP = 370, SIDE_HEIGHT = 85, SIDE_ICON_X = 52, SIDE_TEXT_X = 100 };
 static int sideSelection;
 
 static void openMenuBar(void) {
@@ -48,8 +51,8 @@ static void Menu_ControlMenuBar(uint32_t input, TouchInfo touchInfo) {
             MENU_DEFAULT_STATE = MENU_STATE_HOME;
             return;
         }
-        if (tapped_inside(touchInfo, menubar_x + 10, 370, menubar_x + 390, 709)) {
-            sideSelection = (touchInfo.firstTouch.py - 370) / 85;
+        if (tapped_inside(touchInfo, menubar_x + 10, SIDE_TOP, menubar_x + 390, SIDE_TOP + SIDE_COUNT * SIDE_HEIGHT - 1)) {
+            sideSelection = (touchInfo.firstTouch.py - SIDE_TOP) / SIDE_HEIGHT;
             activate = true;
         }
     }
@@ -69,32 +72,39 @@ static void Menu_ControlMenuBar(uint32_t input, TouchInfo touchInfo) {
 }
 
 static void Menu_DisplayMenuBar(void) {
-    SDL_DrawRect(RENDERER, menubar_x, 0, 400, 720, config_dark_theme ? BLACK_BG : WHITE);
-    SDL_DrawRect(RENDERER, menubar_x + 400, 0, 1, 720, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT);
-    SDL_DrawImage(RENDERER, bg_header, menubar_x, 0);
-    SDL_DrawLabel(Roboto, menubar_x + 15, 182 - FC_GetLineHeight(Roboto) / 2, 370, WHITE, SHELL_APP_NAME, false);
-    SDL_DrawImage(RENDERER, config_dark_theme ? icon_sd_dark : icon_sd, menubar_x + 20, 254);
-    SDL_DrawText(RENDERER, Roboto, menubar_x + 100, 254, config_dark_theme ? WHITE : BLACK, "External storage");
-    SDL_DrawText(RENDERER, Roboto_small, menubar_x + 100, 284, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, "sdmc");
+    static const struct {
+        NavigationIcon icon;
+        const char *label;
+    } actions[SIDE_COUNT] = {
+        [SIDE_USAGE] = {NAV_USAGE, "Storage analyzer"},
+        [SIDE_BOOKMARKS] = {NAV_BOOKMARKS, "Bookmarks"},
+        [SIDE_SETTINGS] = {NAV_SETTINGS, "Settings"},
+        [SIDE_EXIT] = {NAV_EXIT, "Exit"},
+    };
+    int left = (int)menubar_x;
     SDL_Color ink = config_dark_theme ? WHITE : BLACK;
-    SDL_DrawRect(RENDERER, menubar_x + 10, 370 + 85 * sideSelection, 380, 85,
-                 config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
-    for (int i = 0; i < 3; ++i)
-        SDL_DrawRect(RENDERER, menubar_x + 32 + i * 14, 413 - i * 10, 10, 18 + i * 10, ink);
-    SDL_DrawLabel(Roboto, menubar_x + 100, 412 - FC_GetLineHeight(Roboto) / 2, 282, ink, "Storage analyzer", false);
-    SDL_DrawImageScale(RENDERER, config_dark_theme ? icon_dir_dark : icon_dir, menubar_x + 20, 465, 64, 64);
-    SDL_DrawLabel(Roboto, menubar_x + 100, 497 - FC_GetLineHeight(Roboto) / 2, 282, ink, "Bookmarks", false);
-    SDL_DrawImage(RENDERER, config_dark_theme ? icon_settings_dark : icon_settings, menubar_x + 20, 550);
-    SDL_DrawText(RENDERER, Roboto, menubar_x + 100, 582 - FC_GetLineHeight(Roboto) / 2, ink, "Settings");
-    SDL_DrawText(RENDERER, Roboto, menubar_x + 100, 667 - FC_GetLineHeight(Roboto) / 2, ink, "Exit");
-    // Door and arrow, aligned with the Settings icon.
-    int x = (int)menubar_x + 32;
-    SDL_DrawRect(RENDERER, x, 647, 4, 40, ink);
-    SDL_DrawRect(RENDERER, x, 647, 22, 4, ink);
-    SDL_DrawRect(RENDERER, x, 683, 22, 4, ink);
-    SDL_DrawRect(RENDERER, x + 12, 665, 32, 4, ink);
-    thickLineRGBA(RENDERER, x + 32, 655, x + 44, 667, 4, ink.r, ink.g, ink.b, 255);
-    thickLineRGBA(RENDERER, x + 32, 679, x + 44, 667, 4, ink.r, ink.g, ink.b, 255);
+    SDL_Color muted = config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT;
+    SDL_Color highlight = config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT;
+    int halfLine = FC_GetLineHeight(Roboto) / 2;
+
+    SDL_DrawRect(RENDERER, left, 0, 400, 720, config_dark_theme ? BLACK_BG : WHITE);
+    SDL_DrawRect(RENDERER, left + 400, 0, 1, 720, muted);
+    SDL_DrawImage(RENDERER, bg_header, left, 0);
+    SDL_DrawLabel(Roboto, left + 15, 182 - halfLine, 370, WHITE, SHELL_APP_NAME, false);
+
+    Textures_DrawNavigation(NAV_SD, left + SIDE_ICON_X, 284);
+    SDL_DrawLabel(Roboto, left + SIDE_TEXT_X, 269 - halfLine, 282, ink, "External storage", false);
+    SDL_DrawLabel(Roboto_small, left + SIDE_TEXT_X, 298 - FC_GetLineHeight(Roboto_small) / 2,
+                  282, muted, "sdmc", false);
+    SDL_DrawRect(RENDERER, left + 24, 351, 352, 1, highlight);
+    for (int i = 0; i < SIDE_COUNT; ++i) {
+        int y = SIDE_TOP + i * SIDE_HEIGHT;
+        int center = y + SIDE_HEIGHT / 2;
+        if (i == sideSelection)
+            SDL_DrawRect(RENDERER, left + 10, y, 380, SIDE_HEIGHT, highlight);
+        Textures_DrawNavigation(actions[i].icon, left + SIDE_ICON_X, center);
+        SDL_DrawLabel(Roboto, left + SIDE_TEXT_X, center - halfLine, 282, ink, actions[i].label, false);
+    }
 }
 
 static void Menu_ControlHome(uint32_t input, TouchInfo *gesture) {

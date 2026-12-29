@@ -1,3 +1,5 @@
+#include <string.h>
+
 #include "SDL_helper.h"
 #include "archive.h"
 #include "common.h"
@@ -99,9 +101,7 @@ void Dirbrowse_DisplayFiles(void) {
         FileOptions_DisplayClipboard();
     } else
         SDL_DrawLabel(Roboto_large, 110, 90 - FC_GetLineHeight(Roboto_large) / 2, 855, WHITE, cwd, true);
-    thickLineRGBA(RENDERER, 1028, 98, 1043, 113, 6, 255, 255, 255, 255);
-    for (int r = 15; r <= 18; ++r)
-        circleRGBA(RENDERER, 1016, 85, r, 255, 255, 255, 255);
+    Textures_DrawNavigation(NAV_SEARCH, 1021, 90);
     SDL_DrawText(RENDERER, Roboto, 1055, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "Search");
 
     int first = browserView.first;

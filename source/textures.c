@@ -1,18 +1,30 @@
 #include "textures.h"
 #include "SDL_helper.h"
 #include "common.h"
+#include "config.h"
 
 SDL_Texture *icon_app, *icon_archive, *icon_audio, *icon_dir, *icon_file, *icon_image, *icon_text, *icon_dir_dark,
         *icon_check, *icon_uncheck, *icon_check_dark, *icon_uncheck_dark, *icon_radio_off, *icon_radio_on,
         *icon_radio_dark_off, *icon_radio_dark_on, *icon_toggle_on, *icon_toggle_dark_on, *icon_toggle_off,
         *dialog, *options_dialog, *dialog_dark, *options_dialog_dark,
-        *bg_header, *icon_settings, *icon_sd, *icon_settings_dark, *icon_sd_dark,
+        *bg_header,
         *default_artwork, *default_artwork_blur, *btn_play, *btn_pause, *btn_rewind, *btn_forward,
         *btn_repeat, *btn_shuffle, *btn_repeat_overlay, *btn_shuffle_overlay, *icon_lock,
         *icon_nav_drawer, *icon_actions, *icon_back,
         *battery_20, *battery_30, *battery_50, *battery_50_charging,
         *battery_80,
         *battery_full, *battery_low, *battery_unknown;
+
+static SDL_Texture *navigation;
+
+void Textures_DrawNavigation(NavigationIcon icon, int centerX, int centerY) {
+    enum { CELL = 48 };
+    // Search sits on a colored toolbar in both themes.
+    int row = config_dark_theme && icon != NAV_SEARCH ? CELL : 0;
+    SDL_Rect src = {icon * CELL, row, CELL, CELL};
+    SDL_Rect dst = {centerX - CELL / 2, centerY - CELL / 2, CELL, CELL};
+    SDL_RenderCopy(RENDERER, navigation, &src, &dst);
+}
 
 void Textures_Load(void) {
     SDL_LoadImage(RENDERER, &icon_app, "romfs:/res/drawable/ic_fso_type_executable.png");
@@ -32,10 +44,7 @@ void Textures_Load(void) {
     SDL_LoadImage(RENDERER, &dialog_dark, "romfs:/res/drawable/ic_material_dialog_dark.png");
     SDL_LoadImage(RENDERER, &options_dialog_dark, "romfs:/res/drawable/ic_material_options_dialog_dark.png");
     SDL_LoadImage(RENDERER, &bg_header, "romfs:/res/drawable/bg_header.png");
-    SDL_LoadImage(RENDERER, &icon_settings, "romfs:/res/drawable/ic_material_light_settings.png");
-    SDL_LoadImage(RENDERER, &icon_sd, "romfs:/res/drawable/ic_material_light_sdcard.png");
-    SDL_LoadImage(RENDERER, &icon_settings_dark, "romfs:/res/drawable/ic_material_light_settings_dark.png");
-    SDL_LoadImage(RENDERER, &icon_sd_dark, "romfs:/res/drawable/ic_material_light_sdcard_dark.png");
+    SDL_LoadImage(RENDERER, &navigation, "romfs:/res/drawable/navigation.png");
     SDL_LoadImage(RENDERER, &icon_radio_off, "romfs:/res/drawable/btn_material_light_radio_off_normal.png");
     SDL_LoadImage(RENDERER, &icon_radio_on, "romfs:/res/drawable/btn_material_light_radio_on_normal.png");
     SDL_LoadImage(RENDERER, &icon_radio_dark_off, "romfs:/res/drawable/btn_material_light_radio_off_normal_dark.png");
@@ -102,10 +111,7 @@ void Textures_Free(void) {
     SDL_DestroyTexture(icon_radio_dark_off);
     SDL_DestroyTexture(icon_radio_on);
     SDL_DestroyTexture(icon_radio_off);
-    SDL_DestroyTexture(icon_sd_dark);
-    SDL_DestroyTexture(icon_settings_dark);
-    SDL_DestroyTexture(icon_sd);
-    SDL_DestroyTexture(icon_settings);
+    SDL_DestroyTexture(navigation);
     SDL_DestroyTexture(bg_header);
     SDL_DestroyTexture(options_dialog_dark);
     SDL_DestroyTexture(dialog_dark);
