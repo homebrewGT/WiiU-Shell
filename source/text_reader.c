@@ -194,6 +194,12 @@ static FindResult showOffset(TextReader *r, uint32_t pos, uint32_t hit, uint32_t
     return loadPage(r, low) ? FIND_MATCH : FIND_ERROR;
 }
 
+FindResult Text_Seek(TextReader *r, uint32_t pos, FindProgress progress) {
+    if (!r->starts || r->size <= r->starts[0])
+        return FIND_NONE;
+    return showOffset(r, pos < r->size ? pos : r->size - 1, 0, 0, progress);
+}
+
 FindResult Text_Reflow(TextReader *r, int rows, int width, TextWidth measure, FindProgress progress) {
     if (rows < 1 || rows > TEXT_ROWS || width < 1 || !measure || !r->starts)
         return FIND_ERROR;

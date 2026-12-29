@@ -3,6 +3,7 @@
 #include "touch_helper.h"
 
 void FileOptions_Shutdown(void);
+void FileOptions_Notify(const char *message);
 void FileOptions_ResetSelection(void);
 void FileOptions_SelectAll(bool clear);
 void FileOptions_ToggleSelection(void);

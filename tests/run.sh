@@ -4,6 +4,10 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+    -Iinclude tests/editor.c source/editor.c -Wl,--wrap=rename,--wrap=write -o "$work/editor"
+mkdir "$work/docs"
+(cd "$work/docs" && ../editor)
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
     -Iinclude tests/browser_view.c source/browser_view.c -o "$work/view"
 "$work/view"
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \

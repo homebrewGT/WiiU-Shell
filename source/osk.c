@@ -8,7 +8,7 @@
 
 // SDL's Wii U backend updates nn::swkbd during event pumping and draws it
 // over the current window in SDL_RenderPresent.
-bool OSK_Display(const char *title, const char *initial, char result[256]) {
+static bool keyboard(const char *title, const char *initial, char result[256], bool editing) {
     result[0] = 0;
     if (!SDL_HasScreenKeyboardSupport())
         return false;
@@ -17,6 +17,7 @@ bool OSK_Display(const char *title, const char *initial, char result[256]) {
     SDL_WiiUSetSWKBDInitialText(initial);
     SDL_WiiUSetSWKBDHintText(title);
     SDL_WiiUSetSWKBDShowWordSuggestions(SDL_FALSE);
+    SDL_WiiUSetSWKBDShowCopyPasteButtons(editing ? SDL_TRUE : SDL_FALSE);
     SDL_StartTextInput();
 
     bool collecting = false, accepted = false, overflow = false, closing = false;
@@ -41,7 +42,7 @@ bool OSK_Display(const char *title, const char *initial, char result[256]) {
                         collecting = true;
                         break;
                     case SDL_WIIU_SYSWM_SWKBD_OK_FINISH_EVENT:
-                        accepted = collecting && length && !overflow;
+                        accepted = collecting && (editing || length) && !overflow;
                         closing = true;
                         break;
                     case SDL_WIIU_SYSWM_SWKBD_CANCEL_EVENT:
@@ -68,4 +69,12 @@ bool OSK_Display(const char *title, const char *initial, char result[256]) {
         SDL_StopTextInput();
     SDL_EventState(SDL_SYSWMEVENT, previous);
     return accepted;
+}
+
+bool OSK_Display(const char *title, const char *initial, char result[256]) {
+    return keyboard(title, initial, result, false);
+}
+
+bool OSK_Edit(const char *title, const char *initial, char result[256]) {
+    return keyboard(title, initial, result, true);
 }

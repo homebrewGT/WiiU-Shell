@@ -122,8 +122,7 @@ static void Menu_DisplaySortSettings(void) {
         }
     }
     if (oldSort != config_sort_by) {
-        Listing_Sort(&listing, config_sort_by);
-        browserView = (BrowserView){0};
+        Dirbrowse_SortPanels();
     }
 }
 

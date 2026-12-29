@@ -110,9 +110,40 @@ static void Menu_DisplayMenuBar(void) {
 static void Menu_ControlHome(uint32_t input, TouchInfo *gesture) {
     const TouchInfo touchInfo = *gesture;
     static BrowserTap lastTap;
+    bool dual = Dirbrowse_Split();
+    bool tap = touchInfo.state == TouchEnded && touchInfo.tapType != TapNone;
+    int x = touchInfo.firstTouch.px, y = touchInfo.firstTouch.py;
+    int button = dual ? 102 : FileOptions_HasClipboard() ? 554 : 794;
+    if ((input & KEY_L) || (tap && tapped_inside(touchInfo, button, 40, button + 169, 139))) {
+        lastTap.pending = false;
+        if (!Dirbrowse_ToggleSplit())
+            FileOptions_Notify("Not enough memory for a second panel");
+        return;
+    }
+    if (dual && (input & (KEY_LEFT | KEY_RIGHT))) {
+        lastTap.pending = false;
+        Dirbrowse_Focus((input & KEY_RIGHT) != 0);
+        return;
+    }
+    int listTop = dual ? PANEL_LIST_Y : FILE_LIST_Y;
+    int checkEdge = dual ? 62 : 80;
+    int hitY = y;
+    if (dual && touchInfo.state != TouchNone && y >= FILE_LIST_Y) {
+        bool right = x >= PANEL_WIDTH;
+        if (right != Dirbrowse_Right() && (touchInfo.state == TouchStart || tap)) {
+            Dirbrowse_Focus(right);
+            lastTap.pending = false;
+        }
+        if (right)
+            x -= PANEL_WIDTH;
+        if (y < listTop) {
+            lastTap.pending = false;
+            return;
+        }
+        hitY = FILE_LIST_Y + ((y - listTop) / PANEL_ROW_H) * FILE_ROW_HEIGHT;
+    }
     // Cancel before any command can change the folder, selection or screen.
-    if (input || touchInfo.tapType != TapShort || touchInfo.firstTouch.px <= 80 ||
-        touchInfo.firstTouch.py < FILE_LIST_Y)
+    if (input || touchInfo.tapType != TapShort || x < checkEdge || y < listTop)
         lastTap.pending = false;
 
     if (FileOptions_HasClipboard() && ((input & KEY_R) ||
@@ -160,16 +191,18 @@ static void Menu_ControlHome(uint32_t input, TouchInfo *gesture) {
         return;
 
     if (touchInfo.state == TouchMoving && touchInfo.tapType == TapLong &&
-        touchInfo.firstTouch.px > 80 && touchInfo.firstTouch.py >= FILE_LIST_Y) {
-        int index = BrowserView_HitTest(browserView, touchInfo.firstTouch.py, listing.count);
+        x >= checkEdge && y >= listTop) {
+        int index = BrowserView_HitTest(browserView, hitY, listing.count);
         if (index >= 0 && strcmp(listing.items[index].name, "..")) {
             BrowserView_Select(&browserView, index, listing.count);
             Touch_Consume(gesture);
             MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
         }
     } else if (touchInfo.state == TouchMoving && touchInfo.tapType == TapNone &&
-               tapped_inside(touchInfo, 0, FILE_LIST_Y, 1280, 719)) {
+               tapped_inside(touchInfo, 0, listTop, 1280, 719)) {
         int pixels = (int)touchInfo.firstTouch.py - (int)touchInfo.prevTouch.py;
+        if (dual)
+            pixels = pixels / PANEL_ROW_H * FILE_ROW_HEIGHT;
         browserView = BrowserView_Drag(dragStart, pixels, listing.count);
     } else if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
         if (tapped_inside(touchInfo, (1260 - 64), 58, (1260 - 64) + 64, (58 + 64))) {
@@ -177,14 +210,14 @@ static void Menu_ControlHome(uint32_t input, TouchInfo *gesture) {
         } else if (tapped_inside(touchInfo, 20, 66, 68, 114)) {
             openMenuBar();
         } else {
-            int index = BrowserView_HitTest(browserView, touchInfo.firstTouch.py, listing.count);
+            int index = BrowserView_HitTest(browserView, hitY, listing.count);
             if (index < 0) {
                 lastTap.pending = false;
                 return;
             }
             BrowserView_Select(&browserView, index, listing.count);
 
-            if (touchInfo.firstTouch.px <= 80) {
+            if (x < checkEdge) {
                 FileOptions_ToggleSelection();
             } else if (touchInfo.tapType == TapShort && BrowserView_DoubleTap(&lastTap, index, SDL_GetTicks())) {
                 Dirbrowse_OpenFile();
@@ -253,6 +286,7 @@ void Menu_Main(void) {
         }
         SDL_RenderPresent(RENDERER);
     }
+    Dirbrowse_CloseSplit();
     Storage_Shutdown();
     FileOptions_Shutdown();
 }

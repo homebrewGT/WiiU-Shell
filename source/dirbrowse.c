@@ -1,4 +1,6 @@
 #include <string.h>
+#include <stdlib.h>
+#include <errno.h>
 
 #include "SDL_helper.h"
 #include "archive.h"
@@ -18,13 +20,118 @@
 
 int multi_select_index;
 char multi_select_dir[512];
-char multi_select_paths[MAX_SELECTED][512];
+static char primaryMarks[MAX_SELECTED][512];
+char (*multi_select_paths)[512] = primaryMarks;
 BrowserView browserView;
 Listing listing;
 
 // The active path has only one ancestor of each length. Its child name
 // already lives in cwd, so we only need to remember the view at each level.
-static BrowserView parentViews[sizeof(cwd)];
+static BrowserView primaryHistory[sizeof(cwd)];
+static BrowserView *parentViews = primaryHistory;
+
+// Existing browser actions always operate on the focused listing. Swap
+// ownership on focus, keeping both panels' selections and history in RAM.
+typedef struct {
+    Listing files;
+    BrowserView view;
+    char path[512], markedDir[512];
+    int marked;
+    char (*marks)[512];
+    BrowserView *history;
+} Panel;
+
+static Panel other;
+static bool split, rightPanel;
+static char (*extraMarks)[512];
+static BrowserView *extraHistory;
+
+bool Dirbrowse_Split(void) { return split; }
+bool Dirbrowse_Right(void) { return rightPanel; }
+
+static void swapPath(char a[512], char b[512]) {
+    char tmp[512];
+    strcpy(tmp, a);
+    strcpy(a, b);
+    strcpy(b, tmp);
+}
+
+void Dirbrowse_Focus(bool right) {
+    if (!split || right == rightPanel)
+        return;
+    swapPath(cwd, other.path);
+    swapPath(multi_select_dir, other.markedDir);
+    Listing files = listing;
+    listing = other.files;
+    other.files = files;
+    BrowserView view = browserView;
+    browserView = other.view;
+    other.view = view;
+    BrowserView *history = parentViews;
+    parentViews = other.history;
+    other.history = history;
+    char (*marks)[512] = multi_select_paths;
+    multi_select_paths = other.marks;
+    other.marks = marks;
+    int count = multi_select_index;
+    multi_select_index = other.marked;
+    other.marked = count;
+    rightPanel = right;
+}
+
+void Dirbrowse_CloseSplit(void) {
+    if (!split)
+        return;
+    if (rightPanel) {
+        memcpy(primaryHistory, parentViews, sizeof(primaryHistory));
+        memcpy(primaryMarks, multi_select_paths, multi_select_index * sizeof(*primaryMarks));
+        parentViews = primaryHistory;
+        multi_select_paths = primaryMarks;
+    }
+    free(other.files.items);
+    free(extraMarks);
+    free(extraHistory);
+    other = (Panel){0};
+    split = rightPanel = false;
+}
+
+bool Dirbrowse_ToggleSplit(void) {
+    if (split) {
+        Dirbrowse_CloseSplit();
+        return true;
+    }
+    // Start at the same location without another directory read.
+    extraMarks = malloc(sizeof(primaryMarks));
+    extraHistory = malloc(sizeof(primaryHistory));
+    size_t bytes = listing.count * sizeof(File);
+    other.files.items = bytes ? malloc(bytes) : NULL;
+    if (!extraMarks || !extraHistory || (bytes && !other.files.items)) {
+        free(extraMarks);
+        free(extraHistory);
+        free(other.files.items);
+        other = (Panel){0};
+        return false;
+    }
+    if (bytes)
+        memcpy(other.files.items, listing.items, bytes);
+    other.files.count = listing.count;
+    other.view = browserView;
+    strcpy(other.path, cwd);
+    other.marks = extraMarks;
+    other.history = extraHistory;
+    memcpy(other.history, parentViews, sizeof(primaryHistory));
+    split = true;
+    return true;
+}
+
+void Dirbrowse_SortPanels(void) {
+    Listing_Sort(&listing, config_sort_by);
+    browserView = (BrowserView){0};
+    if (split) {
+        Listing_Sort(&other.files, config_sort_by);
+        other.view = (BrowserView){0};
+    }
+}
 
 static Uint32 lastUpdate, lastPoll;
 static bool canCancel;
@@ -55,6 +162,37 @@ static bool readDirectory(Listing *out, const char *path, bool cancellable) {
     return Listing_Read(out, path, strcmp(path, ROOT_PATH) != 0, config_sort_by, scanProgress);
 }
 
+// A write on one side can move or delete the folder shown on the other.
+// Resolve the old highlight by name. Never leave stale entries actionable.
+static void refreshOther(void) {
+    char selected[256] = {0};
+    if (other.files.count)
+        strcpy(selected, other.files.items[other.view.selected].name);
+    while (!readDirectory(&other.files, other.path, false)) {
+        if ((errno != ENOENT && errno != ENOTDIR) || !strcmp(other.path, ROOT_PATH)) {
+            free(other.files.items);
+            other.files = (Listing){0};
+            break;
+        }
+        other.path[strlen(other.path) - 1] = 0;
+        strrchr(other.path, '/')[1] = 0;
+        memset(other.history, 0, sizeof(primaryHistory));
+        other.view = (BrowserView){0};
+        selected[0] = 0;
+    }
+    int index = other.view.selected;
+    for (int i = 0; i < other.files.count; ++i)
+        if (!strcmp(selected, other.files.items[i].name)) {
+            other.view.first += i - index;
+            index = i;
+            break;
+        }
+    BrowserView_Select(&other.view, index, other.files.count);
+    // Writes can invalidate marked paths, including a renamed ancestor.
+    other.marked = 0;
+    other.markedDir[0] = 0;
+}
+
 void Dirbrowse_PopulateFiles(bool clear) {
     Storage_Refresh();
     if (!readDirectory(&listing, cwd, false)) {
@@ -63,20 +201,30 @@ void Dirbrowse_PopulateFiles(bool clear) {
         listing = (Listing){0};
     }
     BrowserView_Select(&browserView, clear ? 0 : browserView.selected, listing.count);
+    if (split)
+        refreshOther();
 }
 
 File *Dirbrowse_GetFileIndex(int index) {
     return index >= 0 && index < listing.count ? &listing.items[index] : NULL;
 }
 
-int Dirbrowse_SelectionIndex(const File *file) {
-    if (multi_select_index && !strcmp(multi_select_dir, cwd)) {
-        size_t base = strlen(cwd);
-        for (int i = 0; i < multi_select_index; ++i)
-            if (!strcmp(multi_select_paths[i] + base, file->name))
+static int markIndex(const File *file, bool active) {
+    int count = active ? multi_select_index : other.marked;
+    const char *path = active ? cwd : other.path;
+    const char *dir = active ? multi_select_dir : other.markedDir;
+    char (*marks)[512] = active ? multi_select_paths : other.marks;
+    if (count && !strcmp(dir, path)) {
+        size_t base = strlen(path);
+        for (int i = 0; i < count; ++i)
+            if (!strcmp(marks[i] + base, file->name))
                 return i;
     }
     return -1;
+}
+
+int Dirbrowse_SelectionIndex(const File *file) {
+    return markIndex(file, true);
 }
 
 static SDL_Texture *fileIcon(const File *file) {
@@ -93,43 +241,82 @@ static SDL_Texture *fileIcon(const File *file) {
     }
 }
 
+static void drawPanel(bool active, int x) {
+    const Listing *files = active ? &listing : &other.files;
+    BrowserView view = active ? browserView : other.view;
+    SDL_Color ink = config_dark_theme ? WHITE : BLACK;
+    SDL_Color muted = config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT;
+    SDL_Color shade = config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT;
+    SDL_Color accent = config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR;
+    int firstY = split ? PANEL_LIST_Y : FILE_LIST_Y;
+    int rowHeight = split ? PANEL_ROW_H : FILE_ROW_HEIGHT;
+    int width = split ? PANEL_WIDTH : 1280;
+    if (split) {
+        const char *path = active ? cwd : other.path;
+        const char *shortPath = path + strlen(ROOT_PATH) - 1;
+        SDL_DrawRect(RENDERER, x, FILE_LIST_Y, width, firstY - FILE_LIST_Y, active ?
+                     (config_dark_theme ? SDL_MakeColour(0, 107, 98, 255) : STATUS_BAR_LIGHT) : shade);
+        SDL_DrawLabel(Roboto_small, x + 18, 174 - FC_GetLineHeight(Roboto_small) / 2,
+                      width - 36, active ? WHITE : ink, *shortPath && shortPath[1] ? shortPath : "SD card   /", true);
+        if (!files->count)
+            SDL_DrawLabel(Roboto, x + 32, firstY + 24, width - 64, muted, "No items", false);
+    }
+    for (int i = view.first; i < files->count && i < view.first + FILES_PER_PAGE; ++i) {
+        const File *file = &files->items[i];
+        int y = firstY + rowHeight * (i - view.first);
+        if (i == view.selected) {
+            SDL_DrawRect(RENDERER, x, y, width, rowHeight, shade);
+            if (split && active)
+                SDL_DrawRect(RENDERER, x, y, 6, rowHeight, accent);
+        }
+        if (strcmp(file->name, "..")) {
+            SDL_Texture *check = config_dark_theme ? icon_uncheck_dark : icon_uncheck;
+            if (markIndex(file, active) >= 0)
+                check = config_dark_theme ? icon_check_dark : icon_check;
+            SDL_DrawImage(RENDERER, check, x + (split ? 12 : 20), y + (split ? 12 : 16));
+        }
+        int iconSize = split ? 54 : 72;
+        SDL_DrawImageScale(RENDERER, fileIcon(file), x + (split ? 62 : 80), y + (rowHeight - iconSize + 1) / 2,
+                           iconSize, iconSize);
+        int nameRight = x + width - 20;
+        if (!file->isDir) {
+            char size[24];
+            Utils_GetSizeString(size, file->size);
+            int sizeWidth = FC_GetWidth(Roboto_small, "%s", size);
+            SDL_DrawText(RENDERER, Roboto_small, nameRight - sizeWidth,
+                         y + (split ? (rowHeight - FC_GetLineHeight(Roboto_small)) / 2 : 40), muted, size);
+            nameRight -= sizeWidth + (split ? 14 : 24);
+        }
+        const char *label = !strcmp(file->name, "..") ? "Parent folder" : file->name;
+        int left = x + (split ? 124 : 170);
+        SDL_DrawLabel(Roboto, left, y + (rowHeight - FC_GetLineHeight(Roboto)) / 2,
+                      nameRight - left, ink, label, false);
+    }
+}
+
 void Dirbrowse_DisplayFiles(void) {
     SDL_DrawImage(RENDERER, icon_nav_drawer, 20, 58);
     SDL_DrawImage(RENDERER, icon_actions, 1196, 58);
-    if (FileOptions_HasClipboard()) {
-        SDL_DrawLabel(Roboto, 110, 54, 610, WHITE, cwd, true);
+    bool pending = FileOptions_HasClipboard();
+    int button = split ? 102 : pending ? 554 : 794;
+    SDL_DrawRect(RENDERER, button, 56, 170, 68, SDL_MakeColour(255, 255, 255, 40));
+    SDL_DrawLabel(Roboto, button + 19, 90 - FC_GetLineHeight(Roboto) / 2, 146, WHITE,
+                  split ? "L   Single" : "L   Split", false);
+    if (split && !pending)
+        SDL_DrawLabel(Roboto, 310, 90 - FC_GetLineHeight(Roboto) / 2, 648, WHITE,
+                      "Left / Right   Switch panel", false);
+    else if (!split && pending)
+        SDL_DrawLabel(Roboto, 110, 54, 429, WHITE, cwd, true);
+    else if (!split)
+        SDL_DrawLabel(Roboto_large, 110, 90 - FC_GetLineHeight(Roboto_large) / 2, 666, WHITE, cwd, true);
+    if (pending)
         FileOptions_DisplayClipboard();
-    } else
-        SDL_DrawLabel(Roboto_large, 110, 90 - FC_GetLineHeight(Roboto_large) / 2, 855, WHITE, cwd, true);
     Textures_DrawNavigation(NAV_SEARCH, 1021, 90);
     SDL_DrawText(RENDERER, Roboto, 1055, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "Search");
-
-    int first = browserView.first;
-    for (int i = first; i < listing.count && i < first + FILES_PER_PAGE; ++i) {
-        File *file = &listing.items[i];
-        int y = FILE_LIST_Y + FILE_ROW_HEIGHT * (i - first);
-        if (i == browserView.selected)
-            SDL_DrawRect(RENDERER, 0, y, 1280, FILE_ROW_HEIGHT, config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
-
-        SDL_Texture *check = config_dark_theme ? icon_uncheck_dark : icon_uncheck;
-        if (Dirbrowse_SelectionIndex(file) >= 0)
-            check = config_dark_theme ? icon_check_dark : icon_check;
-        if (strcmp(file->name, ".."))
-            SDL_DrawImage(RENDERER, check, 20, y + 16);
-        SDL_DrawImageScale(RENDERER, fileIcon(file), 80, y + 1, 72, 72);
-
-        int nameRight = 1260;
-        if (!file->isDir) {
-            char size[16];
-            Utils_GetSizeString(size, file->size);
-            int width = FC_GetWidth(Roboto_small, "%s", size);
-            nameRight -= width + 24;
-            SDL_DrawText(RENDERER, Roboto_small, 1260 - width, y + 40, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, size);
-        }
-        const char *label = !strcmp(file->name, "..") ? "Parent folder" : file->name;
-        int height = FC_GetLineHeight(Roboto);
-        SDL_DrawLabel(Roboto, 170, y + (FILE_ROW_HEIGHT - height) / 2, nameRight - 170,
-                      config_dark_theme ? WHITE : BLACK, label, false);
+    drawPanel(true, rightPanel ? PANEL_WIDTH : 0);
+    if (split) {
+        drawPanel(false, rightPanel ? 0 : PANEL_WIDTH);
+        SDL_DrawRect(RENDERER, PANEL_WIDTH - 1, FILE_LIST_Y, 2, 720 - FILE_LIST_Y, BAR_COLOUR);
     }
 }
 
@@ -198,7 +385,7 @@ bool Dirbrowse_Jump(const char *path) {
     if (!readDirectory(&listing, path, true))
         return false;
     strcpy(cwd, path);
-    memset(parentViews, 0, sizeof(parentViews));
+    memset(parentViews, 0, sizeof(primaryHistory));
     browserView = (BrowserView){0};
     return true;
 }

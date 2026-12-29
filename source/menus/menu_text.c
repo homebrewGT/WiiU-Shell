@@ -6,6 +6,7 @@
 #include "common.h"
 #include "config.h"
 #include "menu_text.h"
+#include "menu_editor.h"
 #include "state.h"
 #include "status_bar.h"
 #include "text_reader.h"
@@ -21,7 +22,7 @@ typedef struct {
     char query[256];
     uint32_t hit;
     bool found;
-    const char *status;
+    const char *status, *editError;
 } ReaderSearch;
 
 static Uint32 pollTime, drawTime;
@@ -108,12 +109,14 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
     StatusBar_DisplayTime();
     SDL_DrawImage(RENDERER, icon_back, 40, 66);
     if (search->query[0]) {
-        SDL_DrawLabel(Roboto_small, 120, 51, 645, WHITE, name, false);
+        SDL_DrawLabel(Roboto_small, 120, 51, 480, WHITE, name, false);
         char label[320];
         snprintf(label, sizeof(label), "%s   %s", search->status ? search->status : "Find", search->query);
-        SDL_DrawLabel(Roboto, 120, 89, 645, WHITE, label, false);
+        SDL_DrawLabel(Roboto, 120, 89, 480, WHITE, label, false);
     } else
-        SDL_DrawLabel(Roboto_large, 120, 90 - FC_GetLineHeight(Roboto_large) / 2, 645, WHITE, name, false);
+        SDL_DrawLabel(Roboto_large, 120, 90 - FC_GetLineHeight(Roboto_large) / 2, 480, WHITE, name, false);
+    if (ok)
+        SDL_DrawText(RENDERER, Roboto, 640, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "A   Edit");
     char sizeLabel[32];
     snprintf(sizeLabel, sizeof(sizeLabel), "Aa   %d pt", config_text_points[config_text_size]);
     SDL_DrawLabel(Roboto, 825, 90 - FC_GetLineHeight(Roboto) / 2, 214, WHITE, sizeLabel, false);
@@ -121,6 +124,8 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
         SDL_DrawText(RENDERER, Roboto, 1100, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "+   Find");
     SDL_DrawRect(RENDERER, 0, FOOTER, 1280, 720 - FOOTER, panel);
     SDL_DrawText(RENDERER, Roboto, 44, 682 - FC_GetLineHeight(Roboto) / 2, ink, "B   Back");
+    if (search->editError)
+        SDL_DrawLabel(Roboto_small, 224, 669, 1020, ink, search->editError, false);
     if (!ok || !r->count) {
         SDL_DrawText(RENDERER, Roboto, 48, BODY_Y, ink,
                      ok ? "This file is empty." : "Could not read this file.");
@@ -136,6 +141,10 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step,
                     SDL_DrawRect(RENDERER, 48 + span.left, y + step - 5, span.right - span.left, 3, accent);
             }
             SDL_DrawText(RENDERER, bodyFont, 48, y, ink, r->lines[i]);
+        }
+        if (search->editError) {
+            SDL_RenderPresent(RENDERER);
+            return;
         }
         int y = 682 - FC_GetLineHeight(Roboto_small) / 2;
         if (search->query[0]) {
@@ -180,6 +189,23 @@ void Menu_ReadText(const char *path) {
                                        tapped_inside(touch, 0, FOOTER, 200, 720))))
             break;
 
+        if (tap || input)
+            search.editError = NULL;
+        if (ok && ((input & KEY_A) || (tap && tapped_inside(touch, 610, 40, 784, 139)))) {
+            uint32_t pos = r->starts[r->top];
+            if (search.found && search.hit >= pos && search.hit < r->end)
+                pos = search.hit;
+            Text_Close(r);
+            search = (ReaderSearch){0};
+            search.editError = Menu_EditText(path, false, &pos);
+            ok = Text_Open(r, path, rows, BODY_WIDTH, glyphWidth);
+            pollTime = drawTime = SDL_GetTicks();
+            if (ok && pos && Text_Seek(r, pos, findProgress) == FIND_ERROR)
+                ok = false;
+            Touch_Init(&touch);
+            redraw = true;
+            continue;
+        }
         bool cycle = tap && tapped_inside(touch, 785, 40, 1049, 139);
         if (ok && (cycle || (input & (KEY_ZL | KEY_ZR)))) {
             int old = config_text_size;

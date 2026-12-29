@@ -1,10 +1,10 @@
 # Wii U Shell Enhanced
 
-**Version 1.4.0-test2** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.5.0-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
-and read text.
+and edit text or source files.
 
 This unofficial edition builds on **Joel16**’s [NX-Shell](https://github.com/joel16/NX-Shell),
 the Wii U port by **rw-r-r-0644**, and **Xpl0itU**’s
@@ -26,6 +26,12 @@ Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
+
+## New in 1.5.0-test
+
+- Press **L** to [browse two folders side by side](#dual-panel-navigation). Copy and Move switch focus to the other panel. Check the destination and press **R** to paste.
+- Open text in the reader and press **A** to [edit it](#editing-text). Create a file with **X → +** in the browser. The editor has numbered lines, a fixed-width font, undo and redo, and verified saves with backups.
+- C and C++ source and header files now open directly in the reader, alongside XML, JSON, logs and other text formats.
 
 ## New in 1.4.0-test2
 
@@ -106,10 +112,13 @@ highlight with Up or Down only scrolls when it reaches the edge of the list.
 
 | Action | Controls |
 | --- | --- |
+| Split or return to one panel | **L** or tap **Split / Single** |
+| Switch panels | **Left / Right** or tap the other panel |
+| Create a text file | **X → +** or tap **New text** in Actions |
 | Highlight an item | Tap its row once |
 | Open an item | **A** or double-tap its row |
 | Go up a folder or cancel a scan | **B** |
-| Scroll or jump to the first or last entry | Hold **Up / Down** or drag to scroll. Press **Left / Right** to jump. |
+| Scroll or jump to the first or last entry | Hold **Up / Down** or drag to scroll. In single view, press **Left / Right** to jump. |
 | Mark items | **Y** or tap a checkbox, up to 256 items in one directory |
 | Mark all or clear marks | **ZL / ZR** in the browser or the buttons at the bottom of **Actions** |
 | File actions | **X**, tap the actions icon, or long-press an item |
@@ -125,6 +134,26 @@ sorting with the largest or smallest files first. Folders stay ahead of files.
 The app calculates folder totals only when requested in Properties. A normal
 exit saves the last folder and returns to the Wii U Menu on Aroma or to
 Homebrew Launcher when launched there.
+
+## Dual-panel navigation
+
+Press **L** in the browser. Both panels start in the current folder. Tap a
+panel header or use **Left / Right** to switch. The colored path and vertical
+bar identify the active panel. Each panel remembers its own folder, scroll
+position, highlight, marks and parent history. **B** goes up on the active
+side. Single tap highlights, double-tap opens and long-press brings up Actions.
+
+1. Open your destination in one panel and your source in the other.
+2. Highlight an item or mark several, then choose **X → Copy** or **Move**.
+3. Focus switches to the opposite panel. Check the colored **folder path**.
+   You can still navigate or switch panels before pressing **R** to paste.
+   To paste inside a highlighted subfolder, **open it first**.
+4. After a write, both panels refresh. The inactive panel clears its marks
+   to avoid stale paths. If its folder disappeared it tries the nearest parent.
+
+Press **L** again to keep the active folder in single view. Closing a panel
+does not clear a queued copy or move. On the next launch the app opens one
+panel at the last active folder.
 
 ## Folder bookmarks
 
@@ -170,8 +199,9 @@ folder leaves the browser and clipboard unchanged.
 ## Reading text
 
 Double-tap a file or select it and press **A**. The reader recognizes `.txt`, `.cfg`,
-`.lua`, `.xml`, `.json`, `.log`, `.ini`, `.conf`, `.md`, `.yaml`, `.yml` and `.csv`
-regardless of letter case. For any other file, including a name without an
+`.lua`, `.xml`, `.json`, `.log`, `.ini`, `.conf`, `.md`, `.yaml`, `.yml`, `.csv`,
+`.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx`, `.asm`, `.s`, `.py`, `.js`,
+`.css`, `.html`, `.sh` and `.toml` regardless of letter case. For any other file, including a name without an
 extension, highlight it, press **X**, then press **Y** or tap **Open as text**.
 The reader opens files read-only and loads text as you scroll. It supports ASCII and UTF-8
 with or without a byte order mark, tabs and Windows, Unix or classic Mac
@@ -194,6 +224,51 @@ depend on the Wii U system font.
   your place. The first jump into a long file may take time while the reader
   indexes wrapped rows. Later jumps reuse the offsets until you close the file.
 - Press **B** or tap the back arrow to return to the same file in the browser.
+
+## Editing text
+
+Open an existing file in the reader and press **A** or tap **Edit**. To jump
+to a particular string, use **Find** first and keep the match visible.
+To start a blank document, choose **Actions → New text** and enter the full
+name with its extension. The file is created only when you save.
+
+| In the editor | Control |
+| --- | --- |
+| Move the cursor | Tap the text or use the D-pad. Drag vertically to scroll or horizontally along a long line. |
+| Change pages or jump | **L / R** or tap **Go to line** |
+| Edit the underlined section | **A** opens the Wii U keyboard with that text filled in |
+| Insert without replacing | **X** opens an empty keyboard at the cursor |
+| Add a line, split, join, duplicate, delete, insert a tab, indent, outdent or backspace | **Y → Line tools** |
+| Undo or redo | **ZL / ZR**, up to 32 changes within the history memory budget |
+| Save to a different name | **Y → Save a copy** leaves the current buffer open |
+| Save | **+**. An asterisk indicates unsaved changes. |
+| Close | **B**. With unsaved edits, choose Keep editing, Save and close, or Discard changes. |
+
+The editor accepts plain ASCII and valid UTF-8 up to 2 MiB. Larger files,
+binary data with control bytes and unsupported encodings stay in the reader.
+Use UTF-8 for XML. The editor does not interpret XML or validate syntax.
+Glyph coverage depends on the font. Tabs display at four-column stops. The
+editor preserves the UTF-8 BOM, existing CRLF, LF or CR line endings, trailing
+spaces and final newline outside your edits. New lines inherit local line
+endings and indentation. New documents default to LF.
+
+The keyboard edits a section of up to 120 UTF-8 bytes around the cursor.
+Move the cursor to edit a different section of a long line. Indentation,
+literal tabs and trailing spaces stay outside the field. Use **Insert**,
+**Backspace** or **Line tools** to change them. Keyboard results over 255
+bytes are rejected. Clearing an entire section requires confirmation.
+Reader wrapping never inserts line breaks in the file.
+
+Saving writes a temporary sibling, flushes it, checks its bytes and compares
+the on-card original with the previously loaded or saved bytes. If the file
+has changed, use **Save a copy** with a fresh name. The first replacement per
+editing session keeps a sibling backup such as `main.c.bak` or `main.c.bak.2`.
+Further saves in that session normally reuse the original backup and remove
+the intermediate rollback file. Backups take SD space. Remove them after
+verifying your work. Leave room for the temporary file and avoid removing
+the card or powering off during a save. If replacement and rollback both
+fail, the editor identifies the backup to restore. Forced exits can lose
+unsaved edits.
 
 ## Storage analyzer
 
@@ -334,6 +409,8 @@ Thank you to the original authors and contributors.
 | rock88 | Earlier MuPDF and e-book reader work |
 | FlameKat53 | Application icon |
 | GaryOderNichts | Bug fixes and RPX build support |
+
+The editor embeds DejaVu Sans Mono. See the [font license](romfs/res/DejaVu-LICENSE.txt).
 
 ## License
 

@@ -33,6 +33,8 @@ void Text_Close(TextReader *reader);
 typedef enum { FIND_MATCH, FIND_NONE, FIND_CANCELED, FIND_ERROR } FindResult;
 typedef bool (*FindProgress)(uint32_t position, uint32_t total, bool positioning);
 
+FindResult Text_Seek(TextReader *reader, uint32_t pos, FindProgress progress);
+
 // Rebuild wrapped rows around the visible text. Cancellation preserves the old layout.
 FindResult Text_Reflow(TextReader *reader, int rows, int width, TextWidth measure, FindProgress progress);
 

@@ -13,6 +13,7 @@
 #include "menu_options.h"
 #include "menu_scan.h"
 #include "menu_text.h"
+#include "menu_editor.h"
 #include "osk.h"
 #include "progress_bar.h"
 #include "textures.h"
@@ -42,6 +43,10 @@ void FileOptions_ResetSelection(void) {
 static void notify(const char *message, const char *detail) {
     snprintf(notice, sizeof(notice), "%s%s%s", message, detail ? "   " : "", detail ? detail : "");
     noticeUntil = SDL_GetTicks() + 5500;
+}
+
+void FileOptions_Notify(const char *message) {
+    notify(message, NULL);
 }
 
 void FileOptions_ToggleSelection(void) {
@@ -137,7 +142,10 @@ void FileOptions_DisplayClipboard(void) {
         snprintf(label, sizeof(label), "%s   %s", action, Utils_Basename(clipboard.paths[clipboard.next]));
     else
         snprintf(label, sizeof(label), "%s   %d items", action, left);
-    SDL_DrawLabel(Roboto_small, 110, 100, 610, WHITE, label, false);
+    if (Dirbrowse_Split())
+        SDL_DrawLabel(Roboto_small, 302, 90 - FC_GetLineHeight(Roboto_small) / 2, 420, WHITE, label, false);
+    else
+        SDL_DrawLabel(Roboto_small, 110, 100, 429, WHITE, label, false);
     SDL_DrawRect(RENDERER, 742, 56, 222, 68, SDL_MakeColour(255, 255, 255, 40));
     SDL_DrawText(RENDERER, Roboto, 765, 73, WHITE, "R   Paste here");
 }
@@ -175,6 +183,26 @@ static void FileOptions_CreateFolder(void) {
         refresh();
         Dirbrowse_Reveal(path);
         notify("Created", name);
+    }
+}
+
+static void createText(void) {
+    char name[256], path[512];
+    struct stat st;
+    if (!OSK_Display("New text file (include extension)", "", name))
+        return;
+    MENU_DEFAULT_STATE = MENU_STATE_HOME;
+    if (!Listing_MakePath(path, cwd, name))
+        notify("Invalid name or path too long", NULL);
+    else if (!stat(path, &st))
+        notify("New text file", explain(EEXIST));
+    else if (errno != ENOENT)
+        notify("New text file", explain(errno));
+    else {
+        uint32_t pos = 0;
+        const char *error = Menu_EditText(path, true, &pos);
+        if (error)
+            notify("New text file", error);
     }
 }
 
@@ -288,7 +316,11 @@ static void queueTransfer(bool move) {
         return;
     }
     FileOptions_ResetSelection();
-    notify("Open the destination folder, then press R to paste", NULL);
+    if (Dirbrowse_Split()) {
+        Dirbrowse_Focus(!Dirbrowse_Right());
+        notify("Check the highlighted destination, then press R to paste", NULL);
+    } else
+        notify("Open the destination folder, then press R to paste", NULL);
     row = 0;
     column = 3;
     MENU_DEFAULT_STATE = MENU_STATE_HOME;
@@ -499,8 +531,13 @@ void Menu_ControlOptions(uint32_t input, TouchInfo touchInfo) {
         FileOptions_SelectAll((input & KEY_ZR) || (footer && touchInfo.firstTouch.px >= 565));
         return;
     }
+    if ((input & KEY_PLUS) || (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
+                              tapped_inside(touchInfo, 476, 90, 609, 181))) {
+        createText();
+        return;
+    }
     if ((input & KEY_Y) || (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
-                            tapped_inside(touchInfo, 580, 90, 925, 181))) {
+                            tapped_inside(touchInfo, 610, 90, 925, 181))) {
         File *file = Dirbrowse_GetFileIndex(browserView.selected);
         char path[512];
         if (!file || !strcmp(file->name, ".."))
@@ -554,6 +591,7 @@ void Menu_DisplayOptions(void) {
     SDL_DrawImage(RENDERER, config_dark_theme ? options_dialog_dark : options_dialog, 350, 85);
     SDL_Color accent = config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR;
     SDL_DrawText(RENDERER, Roboto, 370, 125, accent, "Actions");
+    SDL_DrawLabel(Roboto_small, 483, 130, 125, accent, "+  New text", false);
     File *file = Dirbrowse_GetFileIndex(browserView.selected);
     if (file && strcmp(file->name, ".."))
         SDL_DrawLabel(Roboto, 615, 125, 295, accent,
