@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.6.0-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.6.0-test2** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -26,6 +26,10 @@ Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
+
+## New in 1.6.0-test2
+
+- Split and Single now share the same toolbar background as Search in both themes. The touch targets and **L** shortcut are unchanged.
 
 ## New in 1.6.0-test
 

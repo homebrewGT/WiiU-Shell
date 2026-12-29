@@ -321,7 +321,6 @@ void Dirbrowse_DisplayFiles(void) {
     Pad_Draw(PAD_X, 1206, 109, 30);
     bool pending = FileOptions_HasClipboard();
     int button = split ? 102 : pending ? 554 : 794;
-    SDL_DrawRect(RENDERER, button, 56, 170, 68, SDL_MakeColour(255, 255, 255, 40));
     Pad_Hint(PAD_L, button + 9, 90, 155, Roboto, WHITE, split ? "Single" : "Split");
     if (split && !pending)
         Pad_Hint(PAD_HORIZONTAL, 310, 90, 648, Roboto, WHITE, "Switch panel");
