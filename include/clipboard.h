@@ -9,7 +9,7 @@ typedef enum { PASTE_ASK, PASTE_KEEP_BOTH, PASTE_SKIP, PASTE_REPLACE } PasteChoi
 // Choices are valid for one top-level collision at a specific destination.
 typedef struct {
     char path[512], alternative[512];
-    bool replaceable;
+    bool sameItem, replaceable;
     uint64_t size;
     time_t modified;
     PasteChoice choice;

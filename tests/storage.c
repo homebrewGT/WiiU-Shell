@@ -12,6 +12,7 @@ int __wrap_statvfs(const char *path, struct statvfs *v) {
     assert(SDL_ThreadID() != ui && !strcmp(path, "."));
     int index = SDL_AtomicAdd(&calls, 1);
     v->f_bavail = 10 * 1024 * 256;
+    v->f_blocks = index == 2 ? 0 : 128 * 1024 * 256;
     v->f_frsize = 4096;
     return index == 1 ? -1 : 0;
 }
@@ -27,7 +28,7 @@ static void waitFor(const char *text) {
 
 int main(void) {
     ui = SDL_ThreadID();
-    waitFor("10.00 GB free");
+    waitFor("10.00 GB free of 128.00 GB");
     for (int i = 0; i < 100; ++i)
         assert(strstr(Storage_Label(), "free"));
     assert(SDL_AtomicGet(&calls) == 1);
@@ -37,6 +38,7 @@ int main(void) {
     assert(SDL_AtomicGet(&calls) == 2);
     Storage_Refresh();
     waitFor("free");
+    assert(!strcmp(Storage_Label(), "SD   10.00 GB free"));
     Storage_Refresh();
     Storage_Label();
     Storage_Shutdown();

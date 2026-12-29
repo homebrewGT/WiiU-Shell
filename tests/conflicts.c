@@ -58,7 +58,49 @@ static void conflict(Clipboard *c, PasteChoice choice) {
     c->conflict.choice = choice;
 }
 
+static void sameFolder(void) {
+    Clipboard c = {0};
+    char items[][512] = {"local/note.txt", "local/project.v1"};
+    assert(!FS_RecursiveMakeDir("local/project.v1/sub/"));
+    put("local/note.txt", "original");
+    put("local/note (2).txt", "previous");
+    put("local/project.v1/sub/item", "child");
+    for (int move = 0; move < 2; ++move) {
+        assert(!Clipboard_Set(&c, items, 2, move));
+        assert(Clipboard_Paste(&c, "local/", NULL) == EEXIST);
+        assert(c.conflict.sameItem && !c.conflict.replaceable && c.next == 0);
+        // Even a stale or invalid Replace choice must never target itself.
+        c.conflict.replaceable = true;
+        c.conflict.choice = PASTE_REPLACE;
+        assert(Clipboard_Paste(&c, "local/", NULL) == EEXIST);
+        assert(!c.conflict.replaceable && c.next == 0);
+        expect("local/note.txt", "original");
+        c.conflict.choice = PASTE_KEEP_BOTH;
+        assert(Clipboard_Paste(&c, "local/", NULL) == EEXIST);
+        assert(c.conflict.sameItem && !c.conflict.replaceable && c.next == 1);
+        expect(move ? "local/note (4).txt" : "local/note (3).txt", "original");
+        expect("local/note (2).txt", "previous");
+        expect("local/note.txt", "original");
+        c.conflict.choice = PASTE_KEEP_BOTH;
+        assert(!Clipboard_Paste(&c, "local/", NULL));
+        expect(move ? "local/project.v1 (3)/sub/item" : "local/project.v1 (2)/sub/item", "child");
+        expect("local/project.v1/sub/item", "child");
+    }
+    assert(!Clipboard_Set(&c, items, 2, true));
+    assert(Clipboard_Paste(&c, "local/", NULL) == EEXIST);
+    Clipboard_Skip(&c);
+    assert(Clipboard_Paste(&c, "local/", NULL) == EEXIST);
+    assert(!FS_MakeDir("away"));
+    // After canceling the prompt, a new destination still performs the move.
+    assert(!Clipboard_Paste(&c, "away/", NULL));
+    expect("away/project.v1/sub/item", "child");
+    assert(!FS_DirExists("local/project.v1"));
+    expect("local/note.txt", "original");
+    puts("Same-folder duplicates, self-replacement protection, skip and move retry passed");
+}
+
 int main(void) {
+    sameFolder();
     Clipboard c = {0};
     assert(!FS_RecursiveMakeDir("in/dir.v1/nested/"));
     assert(!FS_RecursiveMakeDir("out/dir.v1/nested/"));

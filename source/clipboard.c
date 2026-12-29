@@ -105,7 +105,6 @@ static int replaceFile(const char *src, const char *dst, const char *backup, boo
 
 static int pasteOne(Clipboard *clip, const char *dir, void *buffer, CopyProgress progress) {
     const char *src = clip->paths[clip->next];
-    bool move = clip->move;
     PasteConflict pending = clip->conflict;
     clip->conflict = (PasteConflict){0};
     const char *slash = strrchr(src, '/');
@@ -113,8 +112,10 @@ static int pasteOne(Clipboard *clip, const char *dir, void *buffer, CopyProgress
     if (!slash || !Listing_MakePath(dst, dir, slash + 1))
         return ENAMETOOLONG;
     size_t len = strlen(src);
-    if (!strcasecmp(src, dst))
-        return EALREADY;
+    // On the SD card, case-only differences refer to the same item. Keeping
+    // both in place always creates a sibling copy, even for a queued move.
+    bool sameItem = !strcasecmp(src, dst);
+    bool move = clip->move && !sameItem;
     if (!strncasecmp(src, dst, len) && dst[len] == '/')
         return EINVAL;
     if (progress && !progress(move ? "Moving" : "Copying", slash + 1, 0, 1))
@@ -122,9 +123,9 @@ static int pasteOne(Clipboard *clip, const char *dir, void *buffer, CopyProgress
     struct stat target;
     if (!stat(dst, &target)) {
         struct stat source, other;
-        if (stat(src, &source))
+        if (!sameItem && stat(src, &source))
             return errno;
-        bool files = S_ISREG(source.st_mode) && S_ISREG(target.st_mode);
+        bool files = !sameItem && S_ISREG(source.st_mode) && S_ISREG(target.st_mode);
         bool confirmed = pending.choice == PASTE_REPLACE && pending.replaceable && files &&
                          pending.size == (uint64_t)target.st_size && pending.modified == target.st_mtime;
         if ((pending.choice == PASTE_KEEP_BOTH || confirmed) && !strcmp(pending.path, dst) &&
@@ -137,16 +138,17 @@ static int pasteOne(Clipboard *clip, const char *dir, void *buffer, CopyProgress
             }
             strcpy(dst, pending.alternative);
         } else {
-            int err = alternateName(clip, dir, slash + 1, S_ISDIR(source.st_mode), progress);
+            int err = alternateName(clip, dir, slash + 1, S_ISDIR(sameItem ? target.st_mode : source.st_mode), progress);
             if (err)
                 return err;
             strcpy(clip->conflict.path, dst);
+            clip->conflict.sameItem = sameItem;
             clip->conflict.replaceable = files && clip->conflict.alternative[0];
             clip->conflict.size = target.st_size;
             clip->conflict.modified = target.st_mtime;
             return EEXIST;
         }
-    } else if (errno != ENOENT)
+    } else if (sameItem || errno != ENOENT)
         return errno;
     if (move) {
         if (!rename(src, dst))

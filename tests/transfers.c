@@ -80,7 +80,9 @@ int main(void) {
 
     assert(!Clipboard_Set(&clip, paths, 1, false));
     strcpy(paths[0], "new selection");
-    assert(Clipboard_Paste(&clip, "src/", NULL) == EALREADY);
+    assert(Clipboard_Paste(&clip, "src/", NULL) == EEXIST);
+    assert(clip.conflict.sameItem && !clip.conflict.replaceable);
+    assert(!strcmp(clip.conflict.alternative, "src/parent (2)"));
     assert(Clipboard_Paste(&clip, "src/parent/child/", NULL) == EINVAL);
     assert(clip.count == 1 && !clip.next);
 #ifdef WITH_SDL

@@ -68,7 +68,12 @@ int main(void) {
     SDL_DrawLabel(font, 365, 444, 806, WHITE, path, true);
     checkBounds(365, 444, 806, 56, false);
     assert(FC_GetWidth(font, "ZR   Clear marks") <= 190);
-    assert(FC_GetWidth(font, "256 selected") <= 192);
+    assert(FC_GetWidth(font, "256 of 65535 selected") <= 320);
+    assert(FC_GetWidth(font, "SD   1023.99 GB free of 1023.99 GB") <= 480);
+    SDL_DrawLabel(font, 24, 7, 320, WHITE, "256 of 65535 selected", false);
+    checkBounds(24, 7, 320, 33, false);
+    SDL_DrawLabel(font, 455, 7, 480, WHITE, "SD   1023.99 GB free of 1023.99 GB", false);
+    checkBounds(455, 7, 480, 33, false);
     FC_FreeFont(font);
     // Verify that the largest full page of each size stays above the footer.
     for (int size = 0; size < TEXT_SIZE_COUNT; ++size) {
@@ -81,6 +86,7 @@ int main(void) {
             SDL_DrawText(RENDERER, font, 48, 158 + i * step, WHITE, "Ágj 100% reader test");
         checkBounds(48, 158, 1184, 644 - 158, true);
         if (size == TEXT_MEDIUM) {
+            assert(FC_GetWidth(font, "Keep both (copy)") <= 250);
             assert(FC_GetWidth(font, "Y   Bookmark folder") <= 295);
             SDL_DrawLabel(font, 615, 125, 295, WHITE, "Y   Bookmark folder", false);
             checkBounds(615, 125, 295, 56, false);

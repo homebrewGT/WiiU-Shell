@@ -104,18 +104,22 @@ void FileOptions_SelectAll(bool clear) {
 void FileOptions_DisplayNotice(void) {
     const char *space = Storage_Label();
     int count = selectedCount();
-    int left = 24;
-    if (count) {
+    int total = selectableCount();
+    bool showingNotice = notice[0] && !SDL_TICKS_PASSED(SDL_GetTicks(), noticeUntil);
+    if (count || !showingNotice) {
         char label[48];
-        snprintf(label, sizeof(label), "%d selected", count);
-        SDL_DrawLabel(Roboto_small, left, 7, 192, WHITE, label, false);
-        left += 205;
+        if (count)
+            snprintf(label, sizeof(label), "%d of %d selected", count, total);
+        else
+            snprintf(label, sizeof(label), "%d item%s", total, total == 1 ? "" : "s");
+        SDL_DrawLabel(Roboto_small, 24, 7, 320, WHITE, label, false);
     }
-    if (notice[0] && !SDL_TICKS_PASSED(SDL_GetTicks(), noticeUntil))
+    if (showingNotice) {
+        int left = count ? 360 : 24;
         SDL_DrawLabel(Roboto_small, left, 7, 935 - left, WHITE, notice, false);
-    else {
+    } else {
         notice[0] = 0;
-        SDL_DrawLabel(Roboto_small, 650, 7, 285, WHITE, space, false);
+        SDL_DrawLabel(Roboto_small, 455, 7, 480, WHITE, space, false);
     }
 }
 
@@ -306,6 +310,10 @@ static PasteChoice chooseConflict(const PasteConflict *conflict, const char *sou
                              "Leave both originals in place and continue.",
                              Utils_Basename(conflict->alternative),
                              "Review before replacing the destination file."};
+    if (conflict->sameItem) {
+        details[1] = "Leave this item where it is and continue.";
+        labels[2] = "Keep both (copy)";
+    }
     const int top = 218, height = 96;
     int selected = 0;
     bool confirm = false, redraw = true;
@@ -318,7 +326,8 @@ static PasteChoice chooseConflict(const PasteConflict *conflict, const char *sou
             SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
             SDL_DrawRect(RENDERER, 0, 0, 1280, 90, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);
             SDL_DrawLabel(Roboto_large, 80, 24, 1120, WHITE,
-                          confirm ? "Replace the existing file?" : "A name already exists", false);
+                          confirm ? "Replace the existing file?" :
+                          conflict->sameItem ? "This item is already in this folder" : "A name already exists", false);
             SDL_DrawLabel(Roboto_small, 94, 112, 150, muted, move ? "Move from" : "Copy from", false);
             SDL_DrawLabel(Roboto_small, 94, 160, 150, muted, "Destination", false);
             SDL_DrawLabel(Roboto_small, 255, 112, 934, text, source, true);
@@ -372,6 +381,8 @@ void FileOptions_Paste(void) {
         return;
 
     char first[512] = {0};
+    // Browser selections come from one folder. A same-folder Keep both
+    // creates a copy, so report that operation in the completion notice.
     bool move = clipboard.move, canceled = false;
     int start = clipboard.next;
     int count = clipboard.count - start;
@@ -391,7 +402,7 @@ void FileOptions_Paste(void) {
             strcpy(first, candidate);
         if (error != EEXIST || !clipboard.conflict.path[0])
             break;
-        PasteChoice choice = chooseConflict(&clipboard.conflict, clipboard.paths[clipboard.next], move);
+        PasteChoice choice = chooseConflict(&clipboard.conflict, clipboard.paths[clipboard.next], clipboard.move);
         if (choice == PASTE_ASK) {
             clipboard.conflict = (PasteConflict){0};
             canceled = true;
@@ -401,12 +412,15 @@ void FileOptions_Paste(void) {
             Clipboard_Skip(&clipboard);
             ++skipped;
             error = 0;
-        } else
+        } else {
+            if (clipboard.conflict.sameItem)
+                move = false;
             clipboard.conflict.choice = choice;
+        }
     }
 
     int done = (error ? clipboard.next - start : count) - skipped;
-    if (done || (error && error != EALREADY && error != EINVAL && error != EEXIST))
+    if (done || (error && error != EINVAL && error != EEXIST))
         refresh();
     MENU_DEFAULT_STATE = MENU_STATE_HOME;
     char summary[96];
@@ -417,8 +431,7 @@ void FileOptions_Paste(void) {
         notify(error == PASTE_RESTORE_FAILED ? "Paste failed. Original saved as" : "Pasted. Old file saved as",
                Utils_Basename(clipboard.conflict.alternative));
     } else if (error) {
-        const char *why = error == EALREADY ? "Choose a different destination folder." :
-                          error == EINVAL ? "Cannot paste a folder inside itself." : explain(error);
+        const char *why = error == EINVAL ? "Cannot paste a folder inside itself." : explain(error);
         snprintf(summary, sizeof(summary), "Paste stopped (%d of %d done)", done, count);
         notify(summary, why);
     } else {

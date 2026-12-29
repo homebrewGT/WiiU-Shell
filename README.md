@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.3.0-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.3.0-test2** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -26,6 +26,12 @@ Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
+
+## New in 1.3.0-test2
+
+- The status bar shows the number of files and folders in the current directory, excluding **Parent folder**. After you mark items, it shows both counts, such as **100 of 120 selected**. The limit remains 256 per batch.
+- SD space now includes the total card capacity when the Wii U reports it. The background check still shows free space if the capacity is unavailable.
+- Paste into the same folder to duplicate a file or a whole folder with **Keep both (copy)**. You can also skip the item or cancel and choose a different destination.
 
 ## New in 1.3.0-test
 
@@ -187,15 +193,20 @@ depend on the Wii U system font.
    **Clear clipboard**. A new Copy or Move replaces the clipboard.
    A successful paste clears it. If a batch stops, only unfinished items stay queued.
 
-Use a different destination outside the source tree. If a name already exists,
-tap a choice or use **Up / Down** and **A**.
+To duplicate something in place, press **R** in its original folder and choose
+**Keep both (copy)**. This keeps the original and creates a numbered copy,
+even if you queued Move. To move the original elsewhere instead, cancel the
+prompt and navigate to another folder. You cannot paste a folder inside itself
+or one of its descendants.
+
+When a name already exists, tap a choice or use **Up / Down** and **A**.
 
 | Choice | Effect |
 | --- | --- |
 | **Cancel** or **B** | Stop here. Press **R** to retry the unfinished items here or in another folder. Completed transfers stay in place. |
 | **Skip** | Leave both originals alone, remove this item from the queue and continue. |
 | **Keep both** | Use the suggested name, such as `notes (2).txt`. For a folder this keeps the entire tree separate. |
-| **Replace file** | Review the two paths and confirm a second time. Only available when both items are regular files. |
+| **Replace file** | Review the two paths and confirm a second time. Only available for two distinct regular files. An item cannot replace itself. |
 
 The app never merges folders during paste. Keep both and Replace require a free
 numbered name that fits the path limit. Replace temporarily renames the destination
