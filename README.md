@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.2.0-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.2.0-test2** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -26,6 +26,14 @@ Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
+
+## Touch navigation in 1.2.0-test2
+
+Tap a file or folder once to highlight it without scrolling. Tap the same
+row twice within 400 ms to open it, even when it is already highlighted.
+This also applies to **Parent folder**. A drag, checkbox tap, long press or
+button press cancels the first tap. Checkboxes and toolbar buttons still
+work with one tap. Hold a file or folder to open Actions.
 
 ## New in 1.2.0-test
 
@@ -58,7 +66,8 @@ highlight with Up or Down only scrolls when it reaches the edge of the list.
 
 | Action | Controls |
 | --- | --- |
-| Open an item | **A** or tap its name |
+| Highlight an item | Tap its row once |
+| Open an item | **A** or double-tap its row |
 | Go up a folder or cancel a scan | **B** |
 | Scroll or jump to the first or last entry | Hold **Up / Down** or drag to scroll. Press **Left / Right** to jump. |
 | Mark items | **Y** or tap a checkbox, up to 256 items in one directory |
@@ -98,7 +107,7 @@ Homebrew Launcher when launched there.
 
 ## Reading text
 
-Tap a file or select it and press **A**. The reader recognizes `.txt`, `.cfg`,
+Double-tap a file or select it and press **A**. The reader recognizes `.txt`, `.cfg`,
 `.lua`, `.xml`, `.json`, `.log`, `.ini`, `.conf`, `.md`, `.yaml`, `.yml` and `.csv`
 regardless of letter case. For any other file, including a name without an
 extension, highlight it, press **X**, then press **Y** or tap **Open as text**.

@@ -9,6 +9,13 @@ static int lastPage(int count) {
     return count > FILES_PER_PAGE ? count - FILES_PER_PAGE : 0;
 }
 
+bool BrowserView_DoubleTap(BrowserTap *tap, int index, uint32_t now) {
+    // Unsigned subtraction also handles an SDL tick counter rollover.
+    bool open = tap->pending && tap->index == index && now - tap->released <= 400u;
+    *tap = (BrowserTap){.index = index, .released = now, .pending = !open};
+    return open;
+}
+
 void BrowserView_Select(BrowserView *view, int index, int count) {
     if (count <= 0) {
         *view = (BrowserView){0};

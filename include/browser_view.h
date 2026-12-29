@@ -12,6 +12,15 @@ typedef struct {
     int selected;
 } BrowserView;
 
+typedef struct {
+    int index;
+    uint32_t released;
+    bool pending;
+} BrowserTap;
+
+// Only consecutive short taps on the same entry form an open gesture.
+bool BrowserView_DoubleTap(BrowserTap *tap, int index, uint32_t now);
+
 // The cursor can move within the current page without scrolling it.
 void BrowserView_Select(BrowserView *view, int index, int count);
 BrowserView BrowserView_Return(BrowserView saved, const Listing *list, const char *child, size_t length);

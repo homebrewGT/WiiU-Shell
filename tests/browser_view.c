@@ -3,6 +3,16 @@
 #include <stdio.h>
 
 int main(void) {
+    BrowserTap tap = {0};
+    assert(!BrowserView_DoubleTap(&tap, 0, 0));
+    assert(BrowserView_DoubleTap(&tap, 0, 400));
+    assert(!BrowserView_DoubleTap(&tap, 0, 470)); // third tap starts over
+    assert(!BrowserView_DoubleTap(&tap, 0, 871)); // expired
+    assert(!BrowserView_DoubleTap(&tap, 1, 900)); // another item
+    assert(BrowserView_DoubleTap(&tap, 1, 1080));
+    assert(!BrowserView_DoubleTap(&tap, 5, UINT32_MAX - 120));
+    assert(BrowserView_DoubleTap(&tap, 5, 60));
+
     // Selecting any visible row on a scrolled page must leave it in place.
     for (int count = 0; count <= 100; ++count) {
         int last = count > FILES_PER_PAGE ? count - FILES_PER_PAGE : 0;

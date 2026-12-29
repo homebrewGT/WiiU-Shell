@@ -100,6 +100,12 @@ static void Menu_HandleMultiSelect(void) {
 }
 
 static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
+    static BrowserTap lastTap;
+    // Cancel before any command can change the folder, selection or screen.
+    if (input || touchInfo.tapType != TapShort || touchInfo.firstTouch.px <= 80 ||
+        touchInfo.firstTouch.py < FILE_LIST_Y)
+        lastTap.pending = false;
+
     if (FileOptions_HasClipboard() && ((input & KEY_R) ||
         (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
          tapped_inside(touchInfo, 730, 40, 975, 139)))) {
@@ -153,17 +159,19 @@ static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
             openMenuBar();
         } else {
             int index = BrowserView_HitTest(browserView, touchInfo.firstTouch.py, listing.count);
-            if (index < 0)
+            if (index < 0) {
+                lastTap.pending = false;
                 return;
+            }
             BrowserView_Select(&browserView, index, listing.count);
 
             if (touchInfo.firstTouch.px <= 80) {
                 Menu_HandleMultiSelect();
-            } else {
-                if ((strcmp(cwd, ROOT_PATH) != 0 && index == 0) || touchInfo.tapType == TapShort) {
-                    Dirbrowse_OpenFile();
-                } else if (touchInfo.tapType == TapLong)
+            } else if (touchInfo.tapType == TapLong) {
+                if (strcmp(listing.items[index].name, ".."))
                     MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
+            } else if (BrowserView_DoubleTap(&lastTap, index, SDL_GetTicks())) {
+                Dirbrowse_OpenFile();
             }
         }
     }
