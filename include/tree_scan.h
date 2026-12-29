@@ -18,6 +18,8 @@ typedef struct {
     int count, capacity;
     bool running, limited;
     const char *query;
+    void (*onFile)(void *context, const char *path, uint64_t bytes);
+    void *context;
     struct PendingDir *pending;
     DIR *dir;
     char current[512];

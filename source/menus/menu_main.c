@@ -15,7 +15,7 @@
 
 #define MENUBAR_X_BOUNDARY 0
 static float menubar_x = -400.0;
-enum { SIDE_BOOKMARKS, SIDE_SETTINGS, SIDE_EXIT, SIDE_COUNT };
+enum { SIDE_USAGE, SIDE_BOOKMARKS, SIDE_SETTINGS, SIDE_EXIT, SIDE_COUNT };
 static int sideSelection;
 
 static void openMenuBar(void) {
@@ -48,13 +48,16 @@ static void Menu_ControlMenuBar(uint32_t input, TouchInfo touchInfo) {
             MENU_DEFAULT_STATE = MENU_STATE_HOME;
             return;
         }
-        if (tapped_inside(touchInfo, menubar_x + 10, 455, menubar_x + 390, 709)) {
-            sideSelection = (touchInfo.firstTouch.py - 455) / 85;
+        if (tapped_inside(touchInfo, menubar_x + 10, 370, menubar_x + 390, 709)) {
+            sideSelection = (touchInfo.firstTouch.py - 370) / 85;
             activate = true;
         }
     }
     if (activate) {
-        if (sideSelection == SIDE_BOOKMARKS) {
+        if (sideSelection == SIDE_USAGE) {
+            MENU_DEFAULT_STATE = MENU_STATE_HOME;
+            Menu_Usage();
+        } else if (sideSelection == SIDE_BOOKMARKS) {
             MENU_DEFAULT_STATE = MENU_STATE_HOME;
             Menu_Bookmarks();
         } else if (sideSelection == SIDE_EXIT) {
@@ -74,8 +77,11 @@ static void Menu_DisplayMenuBar(void) {
     SDL_DrawText(RENDERER, Roboto, menubar_x + 100, 254, config_dark_theme ? WHITE : BLACK, "External storage");
     SDL_DrawText(RENDERER, Roboto_small, menubar_x + 100, 284, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, "sdmc");
     SDL_Color ink = config_dark_theme ? WHITE : BLACK;
-    SDL_DrawRect(RENDERER, menubar_x + 10, 455 + 85 * sideSelection, 380, 85,
+    SDL_DrawRect(RENDERER, menubar_x + 10, 370 + 85 * sideSelection, 380, 85,
                  config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
+    for (int i = 0; i < 3; ++i)
+        SDL_DrawRect(RENDERER, menubar_x + 32 + i * 14, 413 - i * 10, 10, 18 + i * 10, ink);
+    SDL_DrawLabel(Roboto, menubar_x + 100, 412 - FC_GetLineHeight(Roboto) / 2, 282, ink, "Storage analyzer", false);
     SDL_DrawImageScale(RENDERER, config_dark_theme ? icon_dir_dark : icon_dir, menubar_x + 20, 465, 64, 64);
     SDL_DrawLabel(Roboto, menubar_x + 100, 497 - FC_GetLineHeight(Roboto) / 2, 282, ink, "Bookmarks", false);
     SDL_DrawImage(RENDERER, config_dark_theme ? icon_settings_dark : icon_settings, menubar_x + 20, 550);

@@ -1,5 +1,7 @@
 #include "clipboard.h"
 #include "listing.h"
+#include "tree_scan.h"
+#include "storage.h"
 
 #include <errno.h>
 #include <malloc.h>
@@ -103,6 +105,62 @@ static int replaceFile(const char *src, const char *dst, const char *backup, boo
     return remove(backup) ? PASTE_BACKUP_LEFT : 0;
 }
 
+// Size a batch before creating output. Stop at an unresolved collision so
+// skipped items never consume the space budget. Renames need no copy space.
+static int prepareCopy(Clipboard *clip, const char *dir, bool single, CopyProgress progress) {
+    if (clip->next < clip->plannedEnd)
+        return 0;
+    clip->plannedBytes = 0;
+    for (int i = clip->next; i < clip->count; ++i) {
+        const char *src = clip->paths[i];
+        const char *name = strrchr(src, '/');
+        if (!name)
+            return EINVAL;
+        ++name;
+        struct stat st;
+        if (i > clip->next) {
+            char dst[512];
+            if (!Listing_MakePath(dst, dir, name) || !stat(dst, &st) || errno != ENOENT)
+                break;
+        }
+        if (progress && !progress("Checking space", name, 0, 1))
+            return ECANCELED;
+        if (stat(src, &st))
+            return errno;
+        if (S_ISDIR(st.st_mode)) {
+            TreeScan scan;
+            Tree_Start(&scan, src, NULL);
+            unsigned steps = 0;
+            while (scan.running) {
+                Tree_Step(&scan);
+                if (!(++steps % 32) && progress && !progress("Measuring folder", name, 0, 1)) {
+                    Tree_Free(&scan);
+                    return ECANCELED;
+                }
+            }
+            bool incomplete = scan.skipped != 0;
+            clip->plannedBytes += scan.bytes;
+            Tree_Free(&scan);
+            if (incomplete)
+                return EIO;
+        } else if (S_ISREG(st.st_mode)) {
+            if (sizeof(st.st_size) > 4 && (uint64_t)st.st_size > UINT32_MAX)
+                return EFBIG;
+            clip->plannedBytes += (uint32_t)st.st_size;
+        } else
+            return ENOTSUP;
+        clip->plannedEnd = i + 1;
+        if (single)
+            break;
+    }
+    clip->spaceKnown = Storage_Query(&clip->availableBytes, NULL);
+    if (clip->spaceKnown && clip->plannedBytes > clip->availableBytes)
+        return ENOSPC;
+    if (progress && !progress("Copying", strrchr(clip->paths[clip->next], '/') + 1, 0, 1))
+        return ECANCELED;
+    return 0;
+}
+
 static int pasteOne(Clipboard *clip, const char *dir, void *buffer, CopyProgress progress) {
     const char *src = clip->paths[clip->next];
     PasteConflict pending = clip->conflict;
@@ -118,7 +176,8 @@ static int pasteOne(Clipboard *clip, const char *dir, void *buffer, CopyProgress
     bool move = clip->move && !sameItem;
     if (!strncasecmp(src, dst, len) && dst[len] == '/')
         return EINVAL;
-    if (progress && !progress(move ? "Moving" : "Copying", slash + 1, 0, 1))
+    const char *stage = move ? "Moving" : clip->next < clip->plannedEnd ? "Copying" : "Preparing copy";
+    if (progress && !progress(stage, slash + 1, 0, 1))
         return ECANCELED;
     struct stat target;
     if (!stat(dst, &target)) {
@@ -131,6 +190,11 @@ static int pasteOne(Clipboard *clip, const char *dir, void *buffer, CopyProgress
         if ((pending.choice == PASTE_KEEP_BOTH || confirmed) && !strcmp(pending.path, dst) &&
             pending.alternative[0] && stat(pending.alternative, &other) && errno == ENOENT) {
             if (confirmed) {
+                if (!move) {
+                    int check = prepareCopy(clip, dir, true, progress);
+                    if (check)
+                        return check;
+                }
                 int rc = replaceFile(src, dst, pending.alternative, move, buffer, progress);
                 if (rc == PASTE_BACKUP_LEFT || rc == PASTE_RESTORE_FAILED)
                     strcpy(clip->conflict.alternative, pending.alternative);
@@ -159,16 +223,31 @@ static int pasteOne(Clipboard *clip, const char *dir, void *buffer, CopyProgress
         if (error == EROFS || error == EIO || error == ENOSPC || error == EEXIST ||
             !FS_DirExists(src))
             return error;
+        int check = prepareCopy(clip, dir, true, progress);
+        if (check)
+            return check;
         if (FS_MoveFolder(src, dst, buffer, progress))
             return errno ? errno : EIO;
-    } else if (FS_CopyTree(src, dst, buffer, progress))
-        return errno ? errno : EIO;
+    } else {
+        int check = prepareCopy(clip, dir, clip->move, progress);
+        if (check)
+            return check;
+        if (FS_CopyTree(src, dst, buffer, progress))
+            return errno ? errno : EIO;
+    }
     return 0;
 }
 
 int Clipboard_Paste(Clipboard *clip, const char *destination, CopyProgress progress) {
+    return Clipboard_PasteBatch(clip, destination, progress, NULL);
+}
+
+int Clipboard_PasteBatch(Clipboard *clip, const char *destination, CopyProgress progress, PasteBatch *batch) {
     if (clip->next >= clip->count)
         return EINVAL;
+    clip->plannedEnd = 0;
+    clip->plannedBytes = 0;
+    clip->spaceKnown = false;
     // Cafe FS transfers whole cache lines when the buffer is aligned.
     void *buffer = memalign(64, FS_COPY_CHUNK);
     if (!buffer) {
@@ -177,9 +256,41 @@ int Clipboard_Paste(Clipboard *clip, const char *destination, CopyProgress progr
     }
     int error = 0;
     while (clip->next < clip->count) {
+        // Reuse a decision only on a newly inspected, compatible collision.
+        // A changed target during the retry must go back to the prompt.
+        bool retry = clip->conflict.choice != PASTE_ASK;
+        char candidate[512] = {0};
+        if (batch && !batch->first[0]) {
+            const char *name = strrchr(clip->paths[clip->next], '/');
+            if (clip->conflict.choice == PASTE_KEEP_BOTH)
+                strcpy(candidate, clip->conflict.alternative);
+            else if (name)
+                Listing_MakePath(candidate, destination, name + 1);
+        }
+        bool duplicate = clip->conflict.sameItem && clip->conflict.choice == PASTE_KEEP_BOTH;
         error = pasteOne(clip, destination, buffer, progress);
-        if (!error || error == PASTE_BACKUP_LEFT)
+        if (batch && !retry && error == EEXIST && clip->conflict.path[0]) {
+            if (batch->apply == PASTE_SKIP) {
+                ++batch->skipped;
+                ++clip->next;
+                clip->conflict = (PasteConflict){0};
+                error = 0;
+                continue;
+            }
+            if ((batch->apply == PASTE_REPLACE && clip->conflict.replaceable) ||
+                (batch->apply == PASTE_KEEP_BOTH && clip->conflict.alternative[0])) {
+                clip->conflict.choice = batch->apply;
+                continue;
+            }
+        }
+        if (!error || error == PASTE_BACKUP_LEFT) {
+            if (batch) {
+                if (!batch->first[0])
+                    strcpy(batch->first, candidate);
+                batch->duplicated |= duplicate;
+            }
             ++clip->next;
+        }
         if (error)
             break;
     }

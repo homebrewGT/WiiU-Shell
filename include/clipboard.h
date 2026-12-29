@@ -22,7 +22,22 @@ typedef struct {
     int next, count;
     bool move;
     PasteConflict conflict;
+    // Prepared by the transfer worker for a contiguous set of copies.
+    uint64_t plannedBytes, availableBytes;
+    int plannedEnd;
+    bool spaceKnown;
 } Clipboard;
+
+// Lives for one paste command, including pauses for decisions. The caller
+// discards this on cancel, failure or completion. Never save it in settings.
+typedef struct {
+    PasteChoice apply;
+    int skipped;
+    bool duplicated;
+    char first[512];
+} PasteBatch;
+
+int Clipboard_PasteBatch(Clipboard *clip, const char *destination, CopyProgress progress, PasteBatch *batch);
 
 // The clipboard owns its source paths, independently of browser selection.
 int Clipboard_Set(Clipboard *clip, const char paths[][512], int count, bool move);

@@ -67,6 +67,10 @@ int main(void) {
     checkBounds(255, 160, 934, 48, false);
     SDL_DrawLabel(font, 365, 444, 806, WHITE, path, true);
     checkBounds(365, 444, 806, 56, false);
+    assert(FC_GetWidth(font, "1023.99 MB  /  1023.99 GB") <= 332);
+    assert(FC_GetWidth(font, "1023.99 KB/s     ETA  120:59:59") <= 425);
+    SDL_DrawLabel(font, 600, 369, 425, WHITE, "1023.99 KB/s     ETA  120:59:59", false);
+    checkBounds(600, 369, 425, 36, false);
     assert(FC_GetWidth(font, "ZR   Clear marks") <= 190);
     assert(FC_GetWidth(font, "256 of 65535 selected") <= 320);
     assert(FC_GetWidth(font, "SD   1023.99 GB free of 1023.99 GB") <= 480);
@@ -86,6 +90,10 @@ int main(void) {
             SDL_DrawText(RENDERER, font, 48, 158 + i * step, WHITE, "Ágj 100% reader test");
         checkBounds(48, 158, 1184, 644 - 158, true);
         if (size == TEXT_MEDIUM) {
+            assert(FC_GetWidth(font, "Storage analyzer") <= 282);
+            assert(FC_GetWidth(font, "Y   Apply to all     OFF") <= 440);
+            SDL_DrawLabel(font, 98, 220, 778, WHITE, path, true);
+            checkBounds(98, 220, 778, 43, false);
             assert(FC_GetWidth(font, "Keep both (copy)") <= 250);
             assert(FC_GetWidth(font, "Y   Bookmark folder") <= 295);
             SDL_DrawLabel(font, 615, 125, 295, WHITE, "Y   Bookmark folder", false);

@@ -1,5 +1,6 @@
 #pragma once
 
+void Menu_Usage(void);
 void Menu_Search(void);
 void Menu_Properties(void);
 

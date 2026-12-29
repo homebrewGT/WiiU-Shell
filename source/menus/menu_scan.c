@@ -14,6 +14,7 @@
 #include "textures.h"
 #include "touch_helper.h"
 #include "tree_scan.h"
+#include "usage.h"
 #include "utils.h"
 
 #define ROWS 7
@@ -400,4 +401,140 @@ void Menu_Properties(void) {
         redraw = false;
     }
     Tree_Free(&scan);
+}
+
+// Reserve the first row for the scope and total. Percentages compare file
+// contents under the selected folder, independent of SD allocation overhead.
+enum { USAGE_Y = 140 + ROW_H, USAGE_ROWS = ROWS - 1 };
+
+static void drawUsage(const UsageScan *scan, bool ready, bool top, int index, bool failed) {
+    bool busy = scan->index < scan->count;
+    const char *title = top ? "Largest files" : "Storage analyzer";
+    header(title, busy || !ready ? "" : top ? "Y   Overview" : "Y   Top files");
+    char text[160], size[32];
+    Utils_GetSizeString(size, scan->bytes + scan->tree.bytes);
+    snprintf(text, sizeof(text), "%s    %u files", size, scan->files + scan->tree.files);
+    SDL_DrawLabel(Roboto, 32, 158, 480, primary(), text, false);
+    SDL_DrawLabel(Roboto_small, 526, 164, 714, secondary(), cwd, true);
+    int count = top ? scan->top : scan->count;
+    if (busy) {
+        snprintf(text, sizeof(text), "Scanning item %d of %d", scan->index + 1, scan->count);
+        SDL_DrawLabel(Roboto, 76, 308, 1120, primary(), text, false);
+        SDL_DrawLabel(Roboto_small, 76, 368, 1120, secondary(), scan->tree.running ?
+                      scan->tree.current : scan->items[scan->index].entry->name, true);
+        SDL_DrawRect(RENDERER, 76, 429, 1120, 12, highlight());
+        SDL_DrawRect(RENDERER, 76, 429, 1120 * scan->index / scan->count, 12, accent());
+    } else if (!count) {
+        SDL_DrawLabel(Roboto, 76, 308, 1120, primary(),
+                      !ready ? "Not enough memory to scan this folder" : "No items to show", false);
+    } else {
+        int first = index / USAGE_ROWS * USAGE_ROWS;
+        for (int i = first; i < count && i < first + USAGE_ROWS; ++i) {
+            const UsageItem *item = top ? NULL : &scan->items[i];
+            const char *name = top ? scan->largest[i].path + strlen(cwd) : item->entry->name;
+            uint64_t bytes = top ? scan->largest[i].bytes : item->bytes;
+            double share = scan->bytes ? (double)bytes / scan->bytes : 0;
+            int y = USAGE_Y + ROW_H * (i - first);
+            if (i == index)
+                SDL_DrawRect(RENDERER, 0, y, 1280, ROW_H, highlight());
+            SDL_Texture *icon = item && item->entry->isDir ?
+                                (config_dark_theme ? icon_dir_dark : icon_dir) : icon_file;
+            SDL_DrawImageScale(RENDERER, icon, 24, y + 6, 56, 56);
+            SDL_DrawLabel(Roboto, 98, y + 8, 778, primary(), name, top);
+            SDL_DrawRect(RENDERER, 98, y + 51, 772, 7, BAR_COLOUR);
+            if (bytes)
+                SDL_DrawRect(RENDERER, 98, y + 51, SDL_max(1, (int)(772 * share)), 7, accent());
+            Utils_GetSizeString(size, bytes);
+            snprintf(text, sizeof(text), "%s%s", item && item->partial ? "~ " : "", size);
+            SDL_DrawLabel(Roboto, 905, y + 18, 190, primary(), text, false);
+            if (bytes && share < .001)
+                strcpy(text, "<0.1%");
+            else
+                snprintf(text, sizeof(text), "%.1f%%", share * 100);
+            SDL_DrawLabel(Roboto, 1120, y + 18, 145, primary(), text, false);
+        }
+    }
+    if (busy || !ready)
+        SDL_DrawText(RENDERER, Roboto_small, 38, 665, primary(), busy ? "B   Cancel scan" : "B   Back");
+    else {
+        snprintf(text, sizeof(text), "%s%d / %d", failed ? "Cannot open   " : scan->skipped ? "Partial results   " : "",
+                 count ? index + 1 : 0, count);
+        SDL_DrawLabel(Roboto_small, 32, 665, 370, primary(), text, false);
+        SDL_DrawLabel(Roboto_small, 412, 665, 536, primary(), "A   Show in folder       B   Back", false);
+        SDL_DrawText(RENDERER, Roboto, 1000, 664, accent(), "<  Prev");
+        SDL_DrawText(RENDERER, Roboto, 1154, 664, accent(), "Next  >");
+    }
+    SDL_RenderPresent(RENDERER);
+}
+
+void Menu_Usage(void) {
+    UsageScan scan;
+    bool ready = Usage_Start(&scan, &listing, cwd);
+    TouchInfo touch = {0};
+    bool top = false, failed = false, redraw = true;
+    int index = 0;
+    Uint32 lastDraw = 0;
+    while (AppRunning()) {
+        Input_Update();
+        Touch_Process(&touch);
+        uint32_t input = Input_KeysDown();
+        if (input & KEY_B || tapped(touch, 0, 40, 115, 139))
+            break;
+        Uint32 now = SDL_GetTicks();
+        if (scan.index < scan.count) {
+            do {
+                Usage_Step(&scan);
+            } while (scan.index < scan.count && SDL_GetTicks() - now < 8);
+            redraw |= scan.index == scan.count || now - lastDraw >= 100;
+        } else if (ready) {
+            if ((input & KEY_Y) || tapped(touch, 1020, 40, 1279, 139)) {
+                top = !top;
+                index = 0;
+                redraw = true;
+                failed = false;
+            }
+            int count = top ? scan.top : scan.count;
+            if (count) {
+                int old = index;
+                if (input & KEY_UP)
+                    --index;
+                else if (input & KEY_DOWN)
+                    ++index;
+                else if ((input & (KEY_LEFT | KEY_L)) || tapped(touch, 960, FOOTER_Y, 1119, 719))
+                    index -= USAGE_ROWS;
+                else if ((input & (KEY_RIGHT | KEY_R)) || tapped(touch, 1120, FOOTER_Y, 1279, 719))
+                    index += USAGE_ROWS;
+                index = SDL_clamp(index, 0, count - 1);
+                bool reveal = input & KEY_A;
+                if (tapped(touch, 0, USAGE_Y, 1279, FOOTER_Y - 1)) {
+                    int hit = index / USAGE_ROWS * USAGE_ROWS + (touch.firstTouch.py - USAGE_Y) / ROW_H;
+                    if (hit < count) {
+                        index = hit;
+                        reveal = true;
+                    }
+                }
+                if (index != old) {
+                    failed = false;
+                    redraw = true;
+                }
+                if (reveal) {
+                    char path[512];
+                    if (top)
+                        strcpy(path, scan.largest[index].path);
+                    else if (!Listing_MakePath(path, cwd, scan.items[index].entry->name))
+                        path[0] = 0;
+                    if (path[0] && Dirbrowse_Reveal(path))
+                        break;
+                    failed = redraw = true;
+                }
+            }
+        }
+        if (redraw || now - lastDraw >= 1000) {
+            drawUsage(&scan, ready, top, index, failed);
+            lastDraw = SDL_GetTicks();
+            redraw = false;
+        } else if (scan.index == scan.count)
+            SDL_Delay(5);
+    }
+    Usage_Free(&scan);
 }

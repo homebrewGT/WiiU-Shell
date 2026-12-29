@@ -294,16 +294,16 @@ static void queueTransfer(bool move) {
     MENU_DEFAULT_STATE = MENU_STATE_HOME;
 }
 
-static bool serviceTransfer(const char *action, const char *name, uint32_t offset, uint32_t size) {
+static bool serviceTransfer(const TransferProgress *progress) {
     if (!AppRunning())
         return false;
     Input_Update();
-    ProgressBar_DisplayProgress(action, name, offset, size);
+    ProgressBar_Transfer(progress);
     return !(Input_KeysDown() & KEY_B);
 }
 
 // The worker has joined before we read the conflict or ask for a decision.
-static PasteChoice chooseConflict(const PasteConflict *conflict, const char *source, bool move) {
+static PasteChoice chooseConflict(const PasteConflict *conflict, const char *source, bool move, int remaining, bool *all) {
     const PasteChoice choices[] = {PASTE_ASK, PASTE_SKIP, PASTE_KEEP_BOTH, PASTE_REPLACE};
     const char *labels[] = {"Cancel", "Skip", "Keep both", "Replace file"};
     const char *details[] = {"Stop here and keep unfinished items queued.",
@@ -315,6 +315,7 @@ static PasteChoice chooseConflict(const PasteConflict *conflict, const char *sou
         labels[2] = "Keep both (copy)";
     }
     const int top = 218, height = 96;
+    *all = false;
     int selected = 0;
     bool confirm = false, redraw = true;
     TouchInfo touch = {0};
@@ -326,7 +327,7 @@ static PasteChoice chooseConflict(const PasteConflict *conflict, const char *sou
             SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
             SDL_DrawRect(RENDERER, 0, 0, 1280, 90, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);
             SDL_DrawLabel(Roboto_large, 80, 24, 1120, WHITE,
-                          confirm ? "Replace the existing file?" :
+                          confirm ? (*all ? "Replace all conflicting files in this paste?" : "Replace the existing file?") :
                           conflict->sameItem ? "This item is already in this folder" : "A name already exists", false);
             SDL_DrawLabel(Roboto_small, 94, 112, 150, muted, move ? "Move from" : "Copy from", false);
             SDL_DrawLabel(Roboto_small, 94, 160, 150, muted, "Destination", false);
@@ -345,7 +346,13 @@ static PasteChoice chooseConflict(const PasteConflict *conflict, const char *sou
                 SDL_DrawLabel(Roboto, 104, y + 30, 250, text, labels[action], false);
                 SDL_DrawLabel(Roboto_small, 365, y + 34, 806, muted, detail, action == 2);
             }
-            SDL_DrawLabel(Roboto_small, 94, 651, 1090, muted, "Up / Down   Select       A   Choose       B   Cancel", false);
+            if (confirm && *all)
+                SDL_DrawLabel(Roboto, 94, 467, 1090, text, "Existing files will be replaced without further prompts.", false);
+            SDL_DrawLabel(Roboto_small, 94, 651, 580, muted, "Up / Down   Select       A   Choose       B   Cancel", false);
+            if (!confirm && remaining > 1) {
+                SDL_DrawRect(RENDERER, 712, 625, 488, 75, config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
+                SDL_DrawLabel(Roboto, 743, 646, 440, text, *all ? "Y   Apply to all     ON" : "Y   Apply to all     OFF", false);
+            }
             SDL_RenderPresent(RENDERER);
             redraw = false;
         }
@@ -354,6 +361,12 @@ static PasteChoice chooseConflict(const PasteConflict *conflict, const char *sou
         uint32_t input = Input_KeysDown();
         if (input & KEY_B)
             return PASTE_ASK;
+        if (!confirm && remaining > 1 && ((input & KEY_Y) ||
+            (touch.state == TouchEnded && touch.tapType != TapNone && tapped_inside(touch, 712, 625, 1199, 699)))) {
+            *all = !*all;
+            redraw = true;
+            continue;
+        }
         if (input & (KEY_UP | KEY_DOWN)) {
             selected = (selected + (input & KEY_UP ? rows - 1 : 1)) % rows;
             redraw = true;
@@ -380,29 +393,21 @@ void FileOptions_Paste(void) {
     if (!FileOptions_HasClipboard())
         return;
 
-    char first[512] = {0};
-    // Browser selections come from one folder. A same-folder Keep both
-    // creates a copy, so report that operation in the completion notice.
+    PasteBatch batch = {0};
     bool move = clipboard.move, canceled = false;
     int start = clipboard.next;
     int count = clipboard.count - start;
-    int skipped = 0, error = 0;
+    int error = 0;
     while (FileOptions_HasClipboard()) {
-        int before = clipboard.next;
-        char candidate[512] = {0};
-        if (clipboard.conflict.choice == PASTE_KEEP_BOTH)
-            strcpy(candidate, clipboard.conflict.alternative);
-        else
-            Listing_MakePath(candidate, cwd, Utils_Basename(clipboard.paths[before]));
-
-        error = Transfer_Run(&clipboard, cwd, serviceTransfer);
+        error = Transfer_Run(&clipboard, cwd, serviceTransfer, &batch);
         if (!AppRunning())
             return;
-        if (!first[0] && (!error || clipboard.next > before))
-            strcpy(first, candidate);
         if (error != EEXIST || !clipboard.conflict.path[0])
             break;
-        PasteChoice choice = chooseConflict(&clipboard.conflict, clipboard.paths[clipboard.next], clipboard.move);
+        bool all;
+        PasteChoice choice = chooseConflict(&clipboard.conflict, clipboard.paths[clipboard.next], move,
+                                            clipboard.count - clipboard.next, &all);
+        batch.apply = all ? choice : PASTE_ASK;
         if (choice == PASTE_ASK) {
             clipboard.conflict = (PasteConflict){0};
             canceled = true;
@@ -410,15 +415,15 @@ void FileOptions_Paste(void) {
         }
         if (choice == PASTE_SKIP) {
             Clipboard_Skip(&clipboard);
-            ++skipped;
+            ++batch.skipped;
             error = 0;
         } else {
-            if (clipboard.conflict.sameItem)
-                move = false;
             clipboard.conflict.choice = choice;
         }
     }
 
+    int skipped = batch.skipped;
+    move = move && !batch.duplicated;
     int done = (error ? clipboard.next - start : count) - skipped;
     if (done || (error && error != EINVAL && error != EEXIST))
         refresh();
@@ -430,13 +435,19 @@ void FileOptions_Paste(void) {
     } else if (error == PASTE_RESTORE_FAILED || error == PASTE_BACKUP_LEFT) {
         notify(error == PASTE_RESTORE_FAILED ? "Paste failed. Original saved as" : "Pasted. Old file saved as",
                Utils_Basename(clipboard.conflict.alternative));
+    } else if (error == ENOSPC && clipboard.spaceKnown && clipboard.plannedBytes > clipboard.availableBytes) {
+        char need[32], available[32];
+        Utils_GetSizeString(need, clipboard.plannedBytes);
+        Utils_GetSizeString(available, clipboard.availableBytes);
+        snprintf(summary, sizeof(summary), "Need %s. SD has %s free.", need, available);
+        notify(summary, NULL);
     } else if (error) {
         const char *why = error == EINVAL ? "Cannot paste a folder inside itself." : explain(error);
         snprintf(summary, sizeof(summary), "Paste stopped (%d of %d done)", done, count);
         notify(summary, why);
     } else {
-        if (first[0])
-            Dirbrowse_Reveal(first);
+        if (batch.first[0])
+            Dirbrowse_Reveal(batch.first);
         if (skipped)
             snprintf(summary, sizeof(summary), "%s %d   Skipped %d", move ? "Moved" : "Copied", done, skipped);
         else

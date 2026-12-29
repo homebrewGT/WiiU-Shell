@@ -15,7 +15,7 @@ ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
     -Iinclude tests/tree_scan.c source/listing.c source/tree_scan.c -o "$work/scan"
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
-    -Iinclude tests/transfers.c source/clipboard.c source/fs.c source/listing.c \
+    -Iinclude tests/transfers.c source/clipboard.c source/tree_scan.c source/storage_query.c source/fs.c source/listing.c \
     -Wl,--wrap=rename -o "$work/transfers"
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
     -Iinclude tests/text_reader.c source/text_reader.c -o "$work/reader"
@@ -24,22 +24,30 @@ mkdir "$work/text"
 mkdir "$work/files"
 (cd "$work/files" && ../transfers)
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
-    -Iinclude tests/conflicts.c source/clipboard.c source/fs.c source/listing.c \
+    -Iinclude tests/conflicts.c source/clipboard.c source/tree_scan.c source/storage_query.c source/fs.c source/listing.c \
     -Wl,--wrap=write,--wrap=rename,--wrap=remove -o "$work/conflicts"
 mkdir "$work/collisions"
 (cd "$work/collisions" && ../conflicts)
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+    -Iinclude tests/usage.c source/usage.c source/tree_scan.c source/listing.c -o "$work/usage"
+mkdir "$work/analysis"
+(cd "$work/analysis" && ../usage)
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+    -Iinclude tests/batch.c source/clipboard.c source/tree_scan.c source/fs.c source/listing.c -o "$work/batch"
+mkdir "$work/group"
+(cd "$work/group" && ../batch)
 # Use host SDL2 where available to exercise the worker and UI cancellation.
 if [ -z "${TEST_SDL_FLAGS:-}" ] && command -v pkg-config >/dev/null && pkg-config --exists sdl2; then
     TEST_SDL_FLAGS=$(pkg-config --cflags --libs sdl2)
 fi
 if [ -n "${TEST_SDL_FLAGS:-}" ]; then
     ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
-        -DWITH_SDL -Iinclude tests/transfers.c source/clipboard.c source/transfer.c \
-        source/fs.c source/listing.c -Wl,--wrap=rename $TEST_SDL_FLAGS -o "$work/worker"
+        -DWITH_SDL -Iinclude tests/transfers.c source/clipboard.c source/tree_scan.c source/storage_query.c source/transfer.c \
+        source/fs.c source/listing.c -Wl,--wrap=rename,--wrap=SDL_CreateThreadWithStackSize $TEST_SDL_FLAGS -o "$work/worker"
     mkdir "$work/threaded"
     (cd "$work/threaded" && ../worker)
     ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
-        -Iinclude tests/storage.c source/storage.c -Wl,--wrap=statvfs $TEST_SDL_FLAGS -o "$work/storage"
+        -Iinclude tests/storage.c source/storage.c source/storage_query.c -Wl,--wrap=statvfs $TEST_SDL_FLAGS -o "$work/storage"
     "$work/storage"
 fi
 # Render text offscreen and check the actual pixels against the UI bounds.

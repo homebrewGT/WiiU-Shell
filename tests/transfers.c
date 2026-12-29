@@ -11,9 +11,18 @@
 #include <SDL2/SDL.h>
 static SDL_threadID ui;
 static int serviced;
-static bool cancel;
-static bool service(const char *action, const char *name, uint32_t offset, uint32_t size) {
-    assert(SDL_ThreadID() == ui && action && name && offset <= size);
+static bool cancel, fallback;
+static uint64_t measured, total;
+SDL_Thread *__real_SDL_CreateThreadWithStackSize(SDL_ThreadFunction, const char *, size_t, void *);
+SDL_Thread *__wrap_SDL_CreateThreadWithStackSize(SDL_ThreadFunction fn, const char *name, size_t size, void *data) {
+    return fallback ? NULL : __real_SDL_CreateThreadWithStackSize(fn, name, size, data);
+}
+static bool service(const TransferProgress *p) {
+    assert(SDL_ThreadID() == ui && p->action && p->name[0] && p->item <= p->count && (!p->total || p->bytes <= p->total));
+    if (fallback && p->total) {
+        assert(p->bytes >= measured && p->total == total);
+        measured = p->bytes;
+    }
     ++serviced;
     return !cancel;
 }
@@ -87,7 +96,27 @@ int main(void) {
     assert(clip.count == 1 && !clip.next);
 #ifdef WITH_SDL
     ui = SDL_ThreadID();
-    assert(!Transfer_Run(&clip, "dst/", service));
+    // Force the synchronous fallback so we can inspect every progress
+    // snapshot, even for small files that would fit between two frames.
+    assert(!FS_MakeDir("meter"));
+    pattern("src/second/additional", true);
+    char pair[2][512] = {"src/parent", "src/second"};
+    Clipboard meter = {0};
+    assert(!Clipboard_Set(&meter, pair, 2, false));
+    fallback = true;
+    total = (FS_COPY_CHUNK * 2 + 137) * 2;
+    assert(!Transfer_Run(&meter, "meter/", service, NULL));
+    assert(measured == total);
+    fallback = false;
+    puts("Cumulative transfer progress across folders, chunks and empty files passed");
+    uint64_t rate, seconds;
+    TransferProgress sample = {.started = UINT32_MAX - 999, .bytes = 3000000000ULL, .total = 9000000001ULL};
+    assert(!Transfer_Estimate(&sample, sample.started + 499, &rate, &seconds));
+    assert(Transfer_Estimate(&sample, 1000, &rate, &seconds));
+    assert(rate == 1500000000ULL && seconds == 5);
+    sample.bytes = sample.total;
+    assert(Transfer_Estimate(&sample, 2000, &rate, &seconds) && seconds == 0);
+    assert(!Transfer_Run(&clip, "dst/", service, NULL));
 #else
     assert(!Clipboard_Paste(&clip, "dst/", check));
 #endif
@@ -104,10 +133,10 @@ int main(void) {
 #ifdef WITH_SDL
     serviced = 0;
     cancel = true;
-    assert(Transfer_Run(&clip, "fault/", service) == ECANCELED);
+    assert(Transfer_Run(&clip, "fault/", service, NULL) == ECANCELED);
     assert(FS_DirExists("src/parent") && clip.count);
     cancel = false;
-    assert(!Transfer_Run(&clip, "moved/", service));
+    assert(!Transfer_Run(&clip, "moved/", service, NULL));
     assert(serviced >= 2);
 #else
     damage = true;

@@ -129,10 +129,13 @@ void Tree_Step(TreeScan *scan) {
         ++scan->files;
 #ifdef __WIIU__
         // FAT32 file sizes use the full unsigned 32-bit range.
-        scan->bytes += (uint32_t)info->st_size;
+        uint64_t bytes = (uint32_t)info->st_size;
 #else
-        scan->bytes += info->st_size;
+        uint64_t bytes = info->st_size;
 #endif
+        scan->bytes += bytes;
+        if (scan->onFile)
+            scan->onFile(scan->context, path, bytes);
     } else {
         // Do not follow links out of the selected tree or into cycles.
         ++scan->skipped;

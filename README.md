@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.3.0-test2** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.4.0-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -26,6 +26,13 @@ Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
+
+## New in 1.4.0-test
+
+- See the amount copied, percentage, average speed and estimated time remaining during longer transfers.
+- Check SD free space before copying. A low-space warning shows how much space the copy needs and how much is available.
+- Use **Y** or tap **Apply to all** to resolve repeated name conflicts in a single paste.
+- Open **Storage analyzer** from the sidebar to rank files and folders by size and find the 50 largest files in the current tree. Results stay in memory while the analyzer is open.
 
 ## New in 1.3.0-test2
 
@@ -103,6 +110,7 @@ highlight with Up or Down only scrolls when it reaches the edge of the list.
 | File actions | **X**, tap the actions icon, or long-press an item |
 | Find files and folders | **+** or tap **Search** |
 | Paste a pending copy or move | **R** or tap **Paste here** |
+| Storage analyzer | **Minus → Up → Up → A** or tap **Storage analyzer** in the sidebar |
 | Folder bookmarks | **Minus → Up → A** or tap **Bookmarks** in the sidebar |
 | Open the sidebar | **Minus** or tap the top-left menu |
 | Exit | **Minus → Down → A** or tap **Exit** in the sidebar |
@@ -182,6 +190,24 @@ depend on the Wii U system font.
   indexes wrapped rows. Later jumps reuse the offsets until you close the file.
 - Press **B** or tap the back arrow to return to the same file in the browser.
 
+## Storage analyzer
+
+Open the folder you want to measure, then choose **Minus → Storage analyzer**.
+Start at the SD root for a card-wide scan. The analyzer reads directory metadata
+on demand and writes no index or thumbnail cache. Press **B** or tap the back
+arrow to cancel a scan or leave the results.
+
+The overview ranks immediate children by size. Folder totals include nested
+files. Each bar shows the item's percentage of the file bytes measured under
+the current folder. The filesystem uses extra space for allocation and metadata,
+so totals can differ from the card's used space. **Partial results** means some
+entries could not be read. A **~** marks an incomplete total.
+
+Press **Y** or tap **Top files** for up to 50 of the largest files anywhere
+under the current folder. Press **Y** again for the overview. Use **Up / Down**
+to select, **Left / Right** or **L / R** to change pages, and **A** or a tap
+to reveal a result in the browser. The clipboard stays available.
+
 ## Copy and move
 
 1. Highlight the actual file or folder in its parent directory. The **Parent folder**
@@ -208,6 +234,12 @@ When a name already exists, tap a choice or use **Up / Down** and **A**.
 | **Keep both** | Use the suggested name, such as `notes (2).txt`. For a folder this keeps the entire tree separate. |
 | **Replace file** | Review the two paths and confirm a second time. Only available for two distinct regular files. An item cannot replace itself. |
 
+When more items are queued, press **Y** or tap **Apply to all** before choosing
+Skip, Keep both or Replace. It starts off for every paste. Replace all requires
+a second confirmation and only applies to distinct regular files. A conflict
+that needs a different choice opens a new prompt with Apply to all off. Cancel
+or retry to clear the prior choice.
+
 The app never merges folders during paste. Keep both and Replace require a free
 numbered name that fits the path limit. Replace temporarily renames the destination
 to that numbered name. For a copy, it verifies the new contents before removing
@@ -216,9 +248,22 @@ reports a saved backup or loses power, check the destination for the numbered
 file before retrying. An interrupted folder transfer can leave a partial tree.
 These choices apply to paste operations. ZIP extraction has its own behavior.
 
+Before writing, the app measures the next group of copies up to a name
+conflict and checks SD free space. This can take time for large folder trees.
+An insufficient-space warning leaves that group queued. A successful rename
+needs no scan. If the SD space query fails the copy can still proceed. The
+check uses file sizes, so allocation overhead or other writes can still
+cause a full-card error.
+
+The progress view shows the current item number and the percentage and bytes
+for the current group. Speed and estimated time remaining appear once data
+has started moving and at least half a second has elapsed. The estimate
+restarts for each new group and for verification. Quick renames and very short
+copies may finish before the display updates.
+
 A transfer normally uses one worker thread for SD access while the main thread
 handles progress and GamePad input. If the thread cannot start, the transfer runs
-on the main thread. Press **B** to request cancellation during copy or verification.
+on the main thread. Press **B** to request cancellation during measurement, copy or verification.
 A pending SD operation may have to finish first. The browser resumes when the
 transfer ends. Search and Properties scan in small batches on the main thread.
 
