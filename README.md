@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.1.1-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.2.0-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -26,6 +26,12 @@ Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
+
+## New in 1.2.0-test
+
+- Return with **B** or **Parent folder** to restore the folder highlight and scroll position at each level. After a sort change the browser finds the child folder by name.
+- Open XML, JSON, LOG, INI, CONF, Markdown, YAML and CSV files in the text reader. For unfamiliar extensions, use **X → Open as text**.
+- Search inside a file using the GamePad keyboard. Step through matches, including matches across wrapped rows, and cancel lengthy searches.
 
 ## Touch selection in 1.1.1-test
 
@@ -92,14 +98,26 @@ Homebrew Launcher when launched there.
 
 ## Reading text
 
-Tap a `.txt`, `.cfg` or `.lua` file or select it and press **A**. The viewer
-opens it read-only and loads text as you scroll. It supports ASCII and UTF-8
+Tap a file or select it and press **A**. The reader recognizes `.txt`, `.cfg`,
+`.lua`, `.xml`, `.json`, `.log`, `.ini`, `.conf`, `.md`, `.yaml`, `.yml` and `.csv`
+regardless of letter case. For any other file, including a name without an
+extension, highlight it, press **X**, then press **Y** or tap **Open as text**.
+The reader opens files read-only and loads text as you scroll. It supports ASCII and UTF-8
 with or without a byte order mark, tabs and Windows, Unix or classic Mac
 line endings. Invalid UTF-8 bytes appear as question marks. Available glyphs
 depend on the Wii U system font.
 
 - Drag or hold **Up / Down** to scroll one line at a time.
 - Tap **Prev / Next**, press **Left / Right**, or use **L / R** to page.
+- Tap **Find** or press **+** to search from the beginning of this file. The
+  search ignores ASCII letter case and matches other UTF-8 bytes exactly.
+  A bar marks each matching row and an underline shows the current match.
+- Use **X** for the next match and **Y** for the previous one, or tap the
+  corresponding controls. Search stops at the first or last match. Press
+  **+** to edit or restart the search.
+- Press **B** while searching or opening a distant match to cancel and keep
+  your place. The first jump into a long file may take time while the reader
+  indexes wrapped rows. Later jumps reuse the offsets until you close the file.
 - Press **B** or tap the back arrow to return to the same file in the browser.
 
 ## Copy and move

@@ -1,4 +1,5 @@
 #include "browser_view.h"
+#include <string.h>
 
 static int clamp(int value, int min, int max) {
     return value < min ? min : value > max ? max : value;
@@ -19,6 +20,22 @@ void BrowserView_Select(BrowserView *view, int index, int count) {
         view->first = view->selected;
     else if (view->selected - view->first >= FILES_PER_PAGE)
         view->first = view->selected - FILES_PER_PAGE + 1;
+}
+
+BrowserView BrowserView_Return(BrowserView saved, const Listing *list, const char *child, size_t length) {
+    int index = saved.selected;
+    for (int i = 0; i < list->count; ++i) {
+        const File *file = &list->items[i];
+        if (file->isDir && strlen(file->name) == length && !memcmp(file->name, child, length)) {
+            // Keep the same screen row even if entries were added or sorted.
+            if (saved.selected || saved.first)
+                saved.first += i - saved.selected;
+            index = i;
+            break;
+        }
+    }
+    BrowserView_Select(&saved, index, list->count);
+    return saved;
 }
 
 int BrowserView_HitTest(BrowserView view, int y, int count) {

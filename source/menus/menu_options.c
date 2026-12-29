@@ -11,6 +11,7 @@
 #include "fs.h"
 #include "menu_options.h"
 #include "menu_scan.h"
+#include "menu_text.h"
 #include "osk.h"
 #include "progress_bar.h"
 #include "textures.h"
@@ -315,6 +316,19 @@ void Menu_ControlOptions(uint32_t input, TouchInfo touchInfo) {
         MENU_DEFAULT_STATE = MENU_STATE_HOME;
         return;
     }
+    if ((input & KEY_Y) || (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
+                            tapped_inside(touchInfo, 625, 90, 925, 181))) {
+        File *file = Dirbrowse_GetFileIndex(browserView.selected);
+        char path[512];
+        if (file && !file->isDir) {
+            if (Listing_MakePath(path, cwd, file->name)) {
+                MENU_DEFAULT_STATE = MENU_STATE_HOME;
+                Menu_ReadText(path);
+            } else
+                notify("The path is too long", NULL);
+        }
+        return;
+    }
     if (input & KEY_R) {
         FileOptions_Paste();
         return;
@@ -352,6 +366,9 @@ void Menu_DisplayOptions(void) {
     SDL_DrawImage(RENDERER, config_dark_theme ? options_dialog_dark : options_dialog, 350, 85);
     SDL_Color accent = config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR;
     SDL_DrawText(RENDERER, Roboto, 370, 125, accent, "Actions");
+    File *file = Dirbrowse_GetFileIndex(browserView.selected);
+    if (file && !file->isDir)
+        SDL_DrawLabel(Roboto, 654, 125, 255, accent, "Y   Open as text", false);
     SDL_DrawText(RENDERER, Roboto_small, 820, 598, accent, "CLOSE");
     SDL_DrawRect(RENDERER, 354 + row * 284, 188 + column * 102, 284, 101,
                  config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);

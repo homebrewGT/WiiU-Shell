@@ -54,5 +54,18 @@ int main(void) {
     assert(view.first == 0 && view.selected == 4);
     BrowserView_Select(&view, view.selected, 0);
     assert(!view.first && !view.selected);
-    puts("Browser tap, scroll, drag and boundary tests passed");
+    File folders[30] = {0};
+    folders[19] = (File){.name = "row200", .isDir = true};
+    folders[20] = (File){.name = "row20", .isDir = true};
+    Listing list = {.items = folders, .count = 30};
+    view = BrowserView_Return((BrowserView){19, 20}, &list, "row20/", 5);
+    assert(view.first == 19 && view.selected == 20);
+    view = BrowserView_Return((BrowserView){5, 6}, &list, "row20/", 5);
+    assert(view.first == 19 && view.selected == 20);
+    view = BrowserView_Return((BrowserView){0}, &list, "row20/", 5);
+    assert(view.first == 13 && view.selected == 20);
+    list.count = 4;
+    view = BrowserView_Return(view, &list, "row20/", 5);
+    assert(view.first == 0 && view.selected == 3);
+    puts("Browser tap, scroll, drag, parent restoration and boundary tests passed");
 }

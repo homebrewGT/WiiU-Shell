@@ -29,7 +29,10 @@ static FileKind classify(const char *name) {
         {"mp3", FILE_AUDIO}, {"ogg", FILE_AUDIO}, {"wav", FILE_AUDIO}, {"mod", FILE_AUDIO},
         {"flac", FILE_AUDIO}, {"midi", FILE_AUDIO}, {"mid", FILE_AUDIO},
         {"png", FILE_IMAGE}, {"jpg", FILE_IMAGE}, {"jpeg", FILE_IMAGE}, {"bmp", FILE_IMAGE}, {"gif", FILE_IMAGE},
-        {"txt", FILE_TEXT}, {"lua", FILE_TEXT}, {"cfg", FILE_TEXT}
+        {"txt", FILE_TEXT}, {"lua", FILE_TEXT}, {"cfg", FILE_TEXT},
+        {"xml", FILE_TEXT}, {"json", FILE_TEXT}, {"log", FILE_TEXT},
+        {"ini", FILE_TEXT}, {"conf", FILE_TEXT}, {"md", FILE_TEXT},
+        {"yaml", FILE_TEXT}, {"yml", FILE_TEXT}, {"csv", FILE_TEXT}
     };
     const char *dot = strrchr(name, '.');
     if (dot && dot != name)

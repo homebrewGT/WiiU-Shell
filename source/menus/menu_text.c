@@ -1,4 +1,7 @@
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include "osk.h"
 #include "SDL_helper.h"
 #include "common.h"
 #include "config.h"
@@ -14,6 +17,59 @@
 #define BODY_Y 158
 #define FOOTER 644
 
+typedef struct {
+    char query[256];
+    uint32_t hit;
+    bool found;
+    const char *status;
+} ReaderSearch;
+
+static Uint32 pollTime, drawTime;
+
+static bool findProgress(uint32_t pos, uint32_t size, bool positioning) {
+    Uint32 now = SDL_GetTicks();
+    if (now - pollTime < 16)
+        return true;
+    pollTime = now;
+    if (!AppRunning())
+        return false;
+    Input_Update();
+    if (Input_KeysDown() & KEY_B)
+        return false;
+    if (now - drawTime >= 100) {
+        drawTime = now;
+        SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
+        SDL_DrawTextf(RENDERER, Roboto, 340, 340, config_dark_theme ? WHITE : BLACK,
+                      "%s   %u%%     B   Cancel", positioning ? "Opening match" : "Searching",
+                      (unsigned)((uint64_t)pos * 100 / size));
+        SDL_RenderPresent(RENDERER);
+    }
+    return true;
+}
+
+static void findInReader(TextReader *r, ReaderSearch *search, bool previous) {
+    if (previous && (!search->found || search->hit <= r->starts[0])) {
+        search->status = "No earlier match";
+        return;
+    }
+    uint32_t start = !search->found ? r->starts[0] :
+                     previous ? search->hit - 1 : search->hit + 1;
+    drawTime = pollTime = SDL_GetTicks();
+    FindResult result = Text_Find(r, search->query, start, previous, findProgress, &search->hit);
+    switch (result) {
+        case FIND_MATCH:
+            search->found = true;
+            search->status = NULL;
+            break;
+        case FIND_NONE:
+            search->status = !search->found ? "No match" :
+                             previous ? "No earlier match" : "No later match";
+            break;
+        case FIND_CANCELED: search->status = "Search canceled"; break;
+        case FIND_ERROR: search->status = "Search failed"; break;
+    }
+}
+
 static int glyphWidth(const char *glyph) {
     static int ascii[128];
     unsigned char c = (unsigned char)glyph[0];
@@ -24,7 +80,7 @@ static int glyphWidth(const char *glyph) {
     return ascii[c];
 }
 
-static void drawReader(const TextReader *r, const char *name, bool ok, int step) {
+static void drawReader(const TextReader *r, const char *name, bool ok, int step, const ReaderSearch *search) {
     SDL_Color ink = config_dark_theme ? WHITE : BLACK;
     SDL_Color accent = config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR;
     SDL_Color panel = config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT;
@@ -33,18 +89,39 @@ static void drawReader(const TextReader *r, const char *name, bool ok, int step)
     SDL_DrawRect(RENDERER, 0, 40, 1280, 100, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);
     StatusBar_DisplayTime();
     SDL_DrawImage(RENDERER, icon_back, 40, 66);
-    SDL_DrawLabel(Roboto_large, 120, 90 - FC_GetLineHeight(Roboto_large) / 2, 944, WHITE, name, false);
-    SDL_DrawText(RENDERER, Roboto_small, 1120, 90 - FC_GetLineHeight(Roboto_small) / 2, WHITE, "Read only");
+    if (search->query[0]) {
+        SDL_DrawLabel(Roboto_small, 120, 51, 910, WHITE, name, false);
+        char label[320];
+        snprintf(label, sizeof(label), "%s   %s", search->status ? search->status : "Find", search->query);
+        SDL_DrawLabel(Roboto, 120, 89, 910, WHITE, label, false);
+    } else
+        SDL_DrawLabel(Roboto_large, 120, 90 - FC_GetLineHeight(Roboto_large) / 2, 910, WHITE, name, false);
+    if (ok && r->count)
+        SDL_DrawText(RENDERER, Roboto, 1100, 90 - FC_GetLineHeight(Roboto) / 2, WHITE, "+   Find");
     SDL_DrawRect(RENDERER, 0, FOOTER, 1280, 720 - FOOTER, panel);
     SDL_DrawText(RENDERER, Roboto, 44, 682 - FC_GetLineHeight(Roboto) / 2, ink, "B   Back");
     if (!ok || !r->count) {
         SDL_DrawText(RENDERER, Roboto, 48, BODY_Y, ink,
                      ok ? "This file is empty." : "Could not read this file.");
     } else {
-        for (int i = 0; i < r->count; ++i)
-            SDL_DrawText(RENDERER, Roboto, 48, BODY_Y + i * step, ink, r->lines[i]);
+        uint32_t hitEnd = search->hit + strlen(search->query);
+        for (int i = 0; i < r->count; ++i) {
+            int y = BODY_Y + i * step;
+            if (search->found && r->starts[r->top + i] < hitEnd && r->starts[r->top + i + 1] > search->hit) {
+                SDL_DrawRect(RENDERER, 32, y - 2, BODY_WIDTH + 32, step, panel);
+                SDL_DrawRect(RENDERER, 32, y - 2, 6, step, accent);
+                TextSpan span = r->spans[i];
+                if (span.right > span.left)
+                    SDL_DrawRect(RENDERER, 48 + span.left, y + step - 5, span.right - span.left, 3, accent);
+            }
+            SDL_DrawText(RENDERER, Roboto, 48, y, ink, r->lines[i]);
+        }
         int y = 682 - FC_GetLineHeight(Roboto_small) / 2;
-        SDL_DrawText(RENDERER, Roboto_small, 242, y, ink, "Up / Down   Scroll");
+        if (search->query[0]) {
+            SDL_DrawLabel(Roboto_small, 218, y, 165, accent, "Y   Prev hit", false);
+            SDL_DrawLabel(Roboto_small, 405, y, 165, accent, "X   Next hit", false);
+        } else
+            SDL_DrawLabel(Roboto_small, 224, y, 350, ink, "Up / Down   Scroll", false);
         if (r->end == r->size)
             SDL_DrawText(RENDERER, Roboto_small, 592, y, ink, "End of file");
         else
@@ -65,6 +142,7 @@ void Menu_ReadText(const char *path) {
     TouchInfo touch = {0};
     Uint32 lastDraw = 0, repeat = 0;
     bool redraw = true;
+    ReaderSearch search = {0};
     int dragY = 0;
     while (AppRunning()) {
         Input_Update();
@@ -74,6 +152,24 @@ void Menu_ReadText(const char *path) {
         if ((input & KEY_B) || (tap && (tapped_inside(touch, 0, 40, 114, 139) ||
                                        tapped_inside(touch, 0, FOOTER, 200, 720))))
             break;
+
+        bool find = (input & KEY_PLUS) || (tap && tapped_inside(touch, 1050, 40, 1279, 139));
+        bool previous = (input & KEY_Y) || (tap && tapped_inside(touch, 201, FOOTER, 389, 719));
+        bool next = (input & KEY_X) || (tap && tapped_inside(touch, 390, FOOTER, 579, 719));
+        if (ok && r->count && (find || (search.query[0] && (previous || next)))) {
+            if (find) {
+                char query[256];
+                if (OSK_Display("Find in file", search.query, query)) {
+                    search = (ReaderSearch){0};
+                    strcpy(search.query, query);
+                    findInReader(r, &search, false);
+                }
+            } else
+                findInReader(r, &search, previous);
+            Touch_Init(&touch);
+            redraw = true;
+            continue;
+        }
 
         Uint32 now = SDL_GetTicks();
         uint32_t held = Input_KeysHeld() & (KEY_UP | KEY_DOWN);
@@ -104,7 +200,7 @@ void Menu_ReadText(const char *path) {
             redraw = true;
         }
         if (redraw || now - lastDraw >= 1000) {
-            drawReader(r, Utils_Basename(path), ok, step);
+            drawReader(r, Utils_Basename(path), ok, step, &search);
             lastDraw = now;
             redraw = false;
         } else

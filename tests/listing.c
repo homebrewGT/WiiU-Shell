@@ -75,6 +75,24 @@ int main(void) {
     }
     free(list.items);
 
+    const char *examples[] = {"a.XML", "b.JsOn", "c.LOG", "d.ini", "e.conf", "f.md",
+                              "g.yaml", "h.yml", "i.csv", "j.Txt", "k.lua", "l.cfg"};
+    assert(!mkdir("texts", 0777));
+    for (size_t i = 0; i < sizeof(examples) / sizeof(*examples); ++i) {
+        snprintf(path, sizeof(path), "texts/%s", examples[i]);
+        writeFile(path, 0);
+    }
+    writeFile("texts/z.json.bin", 0);
+    writeFile("texts/README", 0);
+    assert(!mkdir("texts/folder.xml", 0777));
+    Listing texts = {0};
+    assert(Listing_Read(&texts, "texts/", false, 0, NULL));
+    assert(texts.count == 15 && texts.items[0].isDir && texts.items[0].kind == FILE_GENERIC);
+    for (int i = 1; i <= 12; ++i)
+        assert(texts.items[i].kind == FILE_TEXT);
+    assert(texts.items[13].kind == FILE_GENERIC && texts.items[14].kind == FILE_APP);
+    free(texts.items);
+
     assert(!FS_RecursiveMakeDir("z/sub/dir/"));
     writeFile("z/sub/dir/large", FS_COPY_CHUNK + 5);
     writeFile("z/sub/empty", 0);

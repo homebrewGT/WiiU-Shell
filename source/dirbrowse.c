@@ -18,6 +18,10 @@ char multi_select_paths[MAX_SELECTED][512];
 BrowserView browserView;
 Listing listing;
 
+// The active path has only one ancestor of each length. Its child name
+// already lives in cwd, so we only need to remember the view at each level.
+static BrowserView parentViews[sizeof(cwd)];
+
 static Uint32 lastUpdate, lastPoll;
 static bool canCancel;
 
@@ -150,7 +154,8 @@ void Dirbrowse_OpenFile(void) {
 int Dirbrowse_Navigate(bool parent) {
     File *file = Dirbrowse_GetFileIndex(browserView.selected);
     char target[sizeof(cwd)];
-    if (parent || (file && !strcmp(file->name, ".."))) {
+    bool up = parent || (file && !strcmp(file->name, ".."));
+    if (up) {
         if (!strcmp(cwd, ROOT_PATH) || strlen(cwd) <= strlen(ROOT_PATH))
             return -1;
         strcpy(target, cwd);
@@ -167,8 +172,17 @@ int Dirbrowse_Navigate(bool parent) {
 
     if (!readDirectory(&listing, target, true))
         return -1;
+    if (up) {
+        size_t length = strlen(target);
+        const char *child = cwd + length;
+        size_t bytes = strlen(child) - 1; // ignore the trailing slash
+        browserView = BrowserView_Return(parentViews[length], &listing, child, bytes);
+        parentViews[length] = (BrowserView){0};
+    } else {
+        parentViews[strlen(cwd)] = browserView;
+        browserView = (BrowserView){0};
+    }
     strcpy(cwd, target);
-    browserView = (BrowserView){0};
     return 0;
 }
 
@@ -191,6 +205,11 @@ bool Dirbrowse_Reveal(const char *path) {
     for (int i = 0; i < target->count; ++i) {
         if (!strcmp(target->items[i].name, slash + 1)) {
             if (change) {
+                // Search can skip several levels. Keep only common ancestors.
+                size_t common = 0;
+                while (cwd[common] && cwd[common] == parent[common])
+                    ++common;
+                memset(parentViews + common, 0, (sizeof(cwd) - common) * sizeof(*parentViews));
                 free(listing.items);
                 listing = next;
                 strcpy(cwd, parent);

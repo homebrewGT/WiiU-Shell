@@ -14,7 +14,63 @@ static void writeSample(const char *sample, size_t bytes) {
     assert(f && fwrite(sample, 1, bytes, f) == bytes && !fclose(f));
 }
 
+static bool stopScan(uint32_t position, uint32_t total, bool indexing) {
+    assert(position < total);
+    return indexing;
+}
+
+static bool stopIndex(uint32_t position, uint32_t total, bool indexing) {
+    assert(position < total);
+    return !indexing;
+}
+
+static void searchTests(void) {
+    TextReader r;
+    uint32_t match = UINT32_MAX;
+    const char sample[] = "\xef\xbb\xbf" "abABa\r\nCafé 100%\r\n";
+    writeSample(sample, sizeof(sample) - 1);
+    assert(Text_Open(&r, "reader.TXT", 3, 3, width));
+    assert(Text_Find(&r, "aba", 3, false, NULL, &match) == FIND_MATCH && match == 3);
+    assert(r.spans[0].left == 0 && r.spans[0].right == 3);
+    assert(Text_Find(&r, "aba", 4, false, NULL, &match) == FIND_MATCH && match == 5);
+    assert(r.spans[0].left == 2 && r.spans[0].right == 3 && r.spans[1].right == 2);
+    assert(Text_Find(&r, "aba", 4, true, NULL, &match) == FIND_MATCH && match == 3);
+    assert(Text_Find(&r, "caFé 100%", r.size, true, NULL, &match) == FIND_MATCH && match == 10);
+    assert(Text_Find(&r, "", 3, false, NULL, &match) == FIND_NONE);
+    assert(Text_Find(&r, "unknown", 3, false, NULL, &match) == FIND_NONE && match == 10);
+    assert(Text_Find(&r, "aba", 2, true, NULL, &match) == FIND_NONE);
+    Text_Close(&r);
+
+    FILE *f = fopen("reader.TXT", "wb");
+    assert(f);
+    for (int i = 0; i < 16381; ++i)
+        fputc('a', f);
+    fputs("Needle\r\n", f);
+    for (int i = 1; i <= 25000; ++i)
+        fprintf(f, "%05d %s\r\n", i, i == 250 ? "FIND-ME" : "abc");
+    fputs("NEEDLE", f);
+    assert(!fclose(f));
+    assert(Text_Open(&r, "reader.TXT", 10, 64, width));
+    assert(Text_Find(&r, "needle", 0, false, stopScan, &match) == FIND_CANCELED);
+    assert(Text_Find(&r, "needle", 0, false, stopIndex, &match) == FIND_CANCELED);
+    assert(r.top == 0 && !strncmp(r.lines[0], "aaaa", 4) && match == 10);
+    assert(Text_Find(&r, "needle", 0, false, NULL, &match) == FIND_MATCH && match == 16381);
+    assert(!strcmp(r.lines[0] + 61, "Nee") && !strcmp(r.lines[1], "dle"));
+    assert(r.spans[0].left == 61 && r.spans[0].right == 64 && r.spans[1].right == 3);
+    assert(Text_Find(&r, "find-me", 0, false, NULL, &match) == FIND_MATCH);
+    assert(!strcmp(r.lines[0], "00250 FIND-ME"));
+    assert(Text_Find(&r, "needle", match + 1, false, NULL, &match) == FIND_MATCH);
+    assert(match == r.size - 6 && !strcmp(r.lines[9], "NEEDLE"));
+    assert(Text_Find(&r, "needle", match - 1, true, NULL, &match) == FIND_MATCH && match == 16381);
+    assert(Text_Scroll(&r, -1) && !strcmp(r.lines[1] + 61, "Nee"));
+    assert(Text_Find(&r, "nothing", 0, false, NULL, &match) == FIND_NONE);
+    assert(!strcmp(r.lines[1] + 61, "Nee"));
+    Text_Close(&r);
+    puts("Text search, cancellation, wrap, 16 KiB boundary and reverse search passed");
+}
+
 int main(void) {
+    searchTests();
     TextReader r;
     assert(!Text_Open(&r, "missing", 6, 80, width));
     Text_Close(&r);

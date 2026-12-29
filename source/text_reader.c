@@ -53,9 +53,13 @@ invalid:
     return 1;
 }
 
-static bool readLine(TextReader *r, uint32_t *offset, char *line) {
+// Keep pixel bounds with the displayed page so highlighting needs no
+// additional file reads. A tab occupies one byte and four spaces.
+static bool readLine(TextReader *r, uint32_t *offset, char *line, TextSpan *span) {
     uint32_t pos = *offset, wordStart = pos;
-    int length = 0, pixels = 0, wordLength = 0;
+    int length = 0, pixels = 0, wordLength = 0, wordPixels = 0;
+    if (span)
+        *span = (TextSpan){0};
     while (pos < r->size) {
         int c = byteAt(r, pos);
         if (c < 0)
@@ -83,8 +87,14 @@ static bool readLine(TextReader *r, uint32_t *offset, char *line) {
             else if (wordLength) {
                 pos = wordStart;
                 length = wordLength;
+                pixels = wordPixels;
             }
             break;
+        }
+        if (span && pos >= r->hitStart && pos < r->hitEnd) {
+            if (!span->right)
+                span->left = pixels;
+            span->right = pixels + width;
         }
         memcpy(line + length, glyph, bytes);
         length += bytes;
@@ -93,23 +103,19 @@ static bool readLine(TextReader *r, uint32_t *offset, char *line) {
         if (c == ' ' || c == '\t') {
             wordStart = pos;
             wordLength = length;
+            wordPixels = pixels;
         }
     }
+    if (span && span->right > pixels)
+        span->right = pixels;
     line[length] = 0;
     *offset = pos;
     return true;
 }
 
-bool Text_Scroll(TextReader *r, int delta) {
-    // Keep just four bytes per visited row so scrolling back needs no rescan.
-    if (delta > r->count)
-        delta = r->count;
-    uint32_t top = delta < 0 && -(int64_t)delta > r->top ? 0 : r->top + delta;
-    if (r->end == r->size && top > r->top)
-        return true;
-    uint64_t needed = (uint64_t)top + r->rows + 1;
+static bool reserveRows(TextReader *r, uint64_t needed) {
     if (needed > r->capacity) {
-        uint64_t capacity = needed + 256;
+        uint64_t capacity = needed + 256 + needed / 4;
         if (capacity > SIZE_MAX / sizeof(*r->starts))
             return false;
         uint32_t *starts = realloc(r->starts, capacity * sizeof(*starts));
@@ -120,11 +126,17 @@ bool Text_Scroll(TextReader *r, int delta) {
         r->starts = starts;
         r->capacity = capacity;
     }
+    return true;
+}
+
+static bool loadPage(TextReader *r, uint32_t top) {
+    if (!reserveRows(r, (uint64_t)top + r->rows + 1))
+        return false;
     for (;;) {
         uint32_t pos = r->starts[top];
         int count = 0;
         while (count < r->rows && pos < r->size) {
-            if (!readLine(r, &pos, r->lines[count]))
+            if (!readLine(r, &pos, r->lines[count], &r->spans[count]))
                 return false;
             r->starts[top + ++count] = pos;
         }
@@ -134,11 +146,115 @@ bool Text_Scroll(TextReader *r, int delta) {
             top = top > missing ? top - missing : 0;
             continue;
         }
+        if (top + count > r->indexed)
+            r->indexed = top + count;
         r->count = count;
         r->top = top;
         r->end = pos;
         return true;
     }
+}
+
+bool Text_Scroll(TextReader *r, int delta) {
+    // Keep just four bytes per visited row so scrolling back needs no rescan.
+    if (delta > r->count)
+        delta = r->count;
+    uint32_t top = delta < 0 && -(int64_t)delta > r->top ? 0 : r->top + delta;
+    if (r->end == r->size && top > r->top)
+        return true;
+    return loadPage(r, top);
+}
+
+// Index only the rows needed to reach a hit. Reuse offsets for earlier
+// matches, including "previous" within a long log.
+static FindResult showMatch(TextReader *r, uint32_t pos, uint32_t length, FindProgress progress) {
+    char scratch[TEXT_LINE];
+    uint32_t offset = r->starts[r->indexed];
+    uint32_t lastPoll = offset;
+    while (offset <= pos) {
+        if (offset - lastPoll >= 4096 || !(r->indexed % 128)) {
+            if (progress && !progress(offset, pos + 1, true))
+                return FIND_CANCELED;
+            lastPoll = offset;
+        }
+        if (!reserveRows(r, (uint64_t)r->indexed + 2) || !readLine(r, &offset, scratch, NULL))
+            return FIND_ERROR;
+        r->starts[++r->indexed] = offset;
+    }
+    uint32_t low = 0, high = r->indexed;
+    while (high - low > 1) {
+        uint32_t mid = low + (high - low) / 2;
+        if (r->starts[mid] <= pos)
+            low = mid;
+        else
+            high = mid;
+    }
+    r->hitStart = pos;
+    r->hitEnd = pos + length;
+    return loadPage(r, low) ? FIND_MATCH : FIND_ERROR;
+}
+
+static unsigned char fold(unsigned char c) {
+    return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
+}
+
+FindResult Text_Find(TextReader *r, const char *query, uint32_t from, bool backwards,
+                     FindProgress progress, uint32_t *match) {
+    size_t len = strlen(query);
+    if (!len || len > 255 || len > r->size - r->starts[0])
+        return FIND_NONE;
+    uint32_t last = r->size - len;
+    if (backwards && from > last)
+        from = last;
+    if (from < r->starts[0] || from > last)
+        return FIND_NONE;
+
+    // Scan the original bytes so wrapping never splits a match. A prefix
+    // table lets us handle repeated and overlapping strings in linear time.
+    unsigned char key[256], prefix[256] = {0};
+    for (size_t i = 0; i < len; ++i)
+        key[i] = fold((unsigned char)query[backwards ? len - i - 1 : i]);
+    for (size_t i = 1, n = 0; i < len; ++i) {
+        while (n && key[i] != key[n])
+            n = prefix[n - 1];
+        if (key[i] == key[n])
+            ++n;
+        prefix[i] = n;
+    }
+
+    uint32_t pos = backwards ? from + len - 1 : from;
+    uint32_t remaining = backwards ? pos - r->starts[0] + 1 : r->size - pos;
+    size_t n = 0;
+    while (remaining) {
+        if (progress && !progress(pos, r->size, false))
+            return FIND_CANCELED;
+        if (backwards && pos < r->base) {
+            // Fill the buffer to the left of the cursor on reverse scans.
+            uint32_t base = pos > 12288 ? pos - 12288 : 0;
+            if (byteAt(r, base) < 0)
+                return FIND_ERROR;
+        }
+        if (byteAt(r, pos) < 0)
+            return FIND_ERROR;
+        uint32_t available = backwards ? pos - r->base + 1 : r->buffered - (pos - r->base);
+        if (available > remaining)
+            available = remaining;
+        remaining -= available;
+        while (available--) {
+            unsigned char c = fold(r->data[pos - r->base]);
+            while (n && key[n] != c)
+                n = prefix[n - 1];
+            if (key[n] == c && ++n == len) {
+                uint32_t hit = backwards ? pos : pos - (len - 1);
+                FindResult result = showMatch(r, hit, len, progress);
+                if (result == FIND_MATCH)
+                    *match = hit;
+                return result;
+            }
+            pos = backwards ? pos - 1 : pos + 1;
+        }
+    }
+    return FIND_NONE;
 }
 
 bool Text_Open(TextReader *r, const char *path, int rows, int width, TextWidth measure) {

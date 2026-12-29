@@ -10,9 +10,15 @@
 typedef int (*TextWidth)(const char *glyph);
 
 typedef struct {
+    int left, right;
+} TextSpan;
+
+typedef struct {
     int fd, rows, width, count;
     TextWidth measure;
-    uint32_t top, size, end;
+    uint32_t top, size, end, indexed;
+    uint32_t hitStart, hitEnd;
+    TextSpan spans[TEXT_ROWS];
     char lines[TEXT_ROWS][TEXT_LINE];
     uint32_t *starts;
     size_t capacity;
@@ -23,3 +29,10 @@ typedef struct {
 bool Text_Open(TextReader *reader, const char *path, int rows, int width, TextWidth measure);
 bool Text_Scroll(TextReader *reader, int delta);
 void Text_Close(TextReader *reader);
+
+typedef enum { FIND_MATCH, FIND_NONE, FIND_CANCELED, FIND_ERROR } FindResult;
+typedef bool (*FindProgress)(uint32_t position, uint32_t total, bool positioning);
+
+// Byte offsets are inclusive. Only a successful search moves the view.
+FindResult Text_Find(TextReader *reader, const char *query, uint32_t from, bool backwards,
+                     FindProgress progress, uint32_t *match);
