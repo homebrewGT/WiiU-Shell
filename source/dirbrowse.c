@@ -10,6 +10,7 @@
 #include "menu_text.h"
 #include "menu_options.h"
 #include "state.h"
+#include "storage.h"
 #include "textures.h"
 #include "utils.h"
 
@@ -53,6 +54,7 @@ static bool readDirectory(Listing *out, const char *path, bool cancellable) {
 }
 
 void Dirbrowse_PopulateFiles(bool clear) {
+    Storage_Refresh();
     if (!readDirectory(&listing, cwd, false)) {
         // A failed refresh after a file operation must not leave stale targets.
         free(listing.items);
@@ -112,7 +114,8 @@ void Dirbrowse_DisplayFiles(void) {
         SDL_Texture *check = config_dark_theme ? icon_uncheck_dark : icon_uncheck;
         if (Dirbrowse_SelectionIndex(file) >= 0)
             check = config_dark_theme ? icon_check_dark : icon_check;
-        SDL_DrawImage(RENDERER, check, 20, y + 16);
+        if (strcmp(file->name, ".."))
+            SDL_DrawImage(RENDERER, check, 20, y + 16);
         SDL_DrawImageScale(RENDERER, fileIcon(file), 80, y + 1, 72, 72);
 
         int nameRight = 1260;

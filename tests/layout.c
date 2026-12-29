@@ -63,6 +63,12 @@ int main(void) {
     checkBounds(110, 54, 610, 58, false);
     SDL_DrawLabel(font, 170, 160, 920, WHITE, path, false);
     checkBounds(170, 160, 920, 58, false);
+    SDL_DrawLabel(font, 255, 160, 934, WHITE, path, true);
+    checkBounds(255, 160, 934, 48, false);
+    SDL_DrawLabel(font, 365, 444, 806, WHITE, path, true);
+    checkBounds(365, 444, 806, 56, false);
+    assert(FC_GetWidth(font, "ZR   Clear marks") <= 190);
+    assert(FC_GetWidth(font, "256 selected") <= 192);
     FC_FreeFont(font);
     // Verify that the largest full page of each size stays above the footer.
     for (int size = 0; size < TEXT_SIZE_COUNT; ++size) {

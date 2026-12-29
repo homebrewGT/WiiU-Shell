@@ -9,6 +9,7 @@
 #include "menu_scan.h"
 #include "state.h"
 #include "status_bar.h"
+#include "storage.h"
 #include "textures.h"
 #include "touch_helper.h"
 
@@ -18,6 +19,7 @@ enum { SIDE_BOOKMARKS, SIDE_SETTINGS, SIDE_EXIT, SIDE_COUNT };
 static int sideSelection;
 
 static void openMenuBar(void) {
+    Storage_Refresh();
     menubar_x = -400;
     sideSelection = SIDE_SETTINGS;
     MENU_DEFAULT_STATE = MENU_STATE_MENUBAR;
@@ -89,24 +91,6 @@ static void Menu_DisplayMenuBar(void) {
     thickLineRGBA(RENDERER, x + 32, 679, x + 44, 667, 4, ink.r, ink.g, ink.b, 255);
 }
 
-static void Menu_HandleMultiSelect(void) {
-    File *file = Dirbrowse_GetFileIndex(browserView.selected);
-    char path[512];
-    if (!file || !Listing_MakePath(path, cwd, file->name))
-        return;
-
-    if (strcmp(cwd, multi_select_dir))
-        FileOptions_ResetSelection();
-    int index = Dirbrowse_SelectionIndex(file);
-    if (index >= 0) {
-        --multi_select_index;
-        memmove(multi_select_paths[index], multi_select_paths[multi_select_index], sizeof(multi_select_paths[0]));
-    } else if (multi_select_index < MAX_SELECTED) {
-        strcpy(multi_select_dir, cwd);
-        strcpy(multi_select_paths[multi_select_index++], path);
-    }
-}
-
 static void Menu_ControlHome(uint32_t input, TouchInfo *gesture) {
     const TouchInfo touchInfo = *gesture;
     static BrowserTap lastTap;
@@ -143,10 +127,12 @@ static void Menu_ControlHome(uint32_t input, TouchInfo *gesture) {
             index = (index + 1) % listing.count;
         BrowserView_Select(&browserView, index, listing.count);
     }
-    if (input & KEY_X)
+    if (input & (KEY_ZL | KEY_ZR))
+        FileOptions_SelectAll(input & KEY_ZR);
+    else if (input & KEY_X)
         MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
     else if (input & KEY_Y)
-        Menu_HandleMultiSelect();
+        FileOptions_ToggleSelection();
     else if (input & KEY_A)
         Dirbrowse_OpenFile();
     else if (input & KEY_B)
@@ -183,7 +169,7 @@ static void Menu_ControlHome(uint32_t input, TouchInfo *gesture) {
             BrowserView_Select(&browserView, index, listing.count);
 
             if (touchInfo.firstTouch.px <= 80) {
-                Menu_HandleMultiSelect();
+                FileOptions_ToggleSelection();
             } else if (touchInfo.tapType == TapShort && BrowserView_DoubleTap(&lastTap, index, SDL_GetTicks())) {
                 Dirbrowse_OpenFile();
             }
@@ -251,5 +237,6 @@ void Menu_Main(void) {
         }
         SDL_RenderPresent(RENDERER);
     }
+    Storage_Shutdown();
     FileOptions_Shutdown();
 }

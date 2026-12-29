@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.2.0-test5** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.3.0-test** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -26,6 +26,14 @@ Both formats embed their resources. The app appears as **Wii U Shell Enhanced**.
 The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
+
+## New in 1.3.0-test
+
+- Press **ZL** to mark the contents of the current folder and **ZR** to clear the marks. Both commands are also available by touch at the bottom of **Actions**. The status bar shows how many items are marked.
+- The browser skips **Parent folder**. In folders with over 256 items, **First 256** selects the first 256 in the current sort order. Clearing marks leaves the clipboard intact.
+- Check SD free space in the status bar between notifications. The app checks in the background at startup, after file operations and when opening the sidebar. If the system cannot report free space, the label says **SD space unavailable**.
+- Resolve [copy and move conflicts](#copy-and-move) one item at a time. The prompt shows the source and destination paths.
+- The delete prompt shows how many items will be deleted, defaults to **No** and has separate touch targets for **Yes** and **No**.
 
 ## New in 1.2.0-test5
 
@@ -85,6 +93,7 @@ highlight with Up or Down only scrolls when it reaches the edge of the list.
 | Go up a folder or cancel a scan | **B** |
 | Scroll or jump to the first or last entry | Hold **Up / Down** or drag to scroll. Press **Left / Right** to jump. |
 | Mark items | **Y** or tap a checkbox, up to 256 items in one directory |
+| Mark all or clear marks | **ZL / ZR** in the browser or the buttons at the bottom of **Actions** |
 | File actions | **X**, tap the actions icon, or long-press an item |
 | Find files and folders | **+** or tap **Search** |
 | Paste a pending copy or move | **R** or tap **Paste here** |
@@ -178,9 +187,23 @@ depend on the Wii U system font.
    **Clear clipboard**. A new Copy or Move replaces the clipboard.
    A successful paste clears it. If a batch stops, only unfinished items stay queued.
 
-Use a different destination outside the source tree. Existing names block paste
-to prevent overwrites and folder merges. If a transfer stops, inspect the destination
-for a partial folder before retrying. Choose an empty destination for a fresh attempt.
+Use a different destination outside the source tree. If a name already exists,
+tap a choice or use **Up / Down** and **A**.
+
+| Choice | Effect |
+| --- | --- |
+| **Cancel** or **B** | Stop here. Press **R** to retry the unfinished items here or in another folder. Completed transfers stay in place. |
+| **Skip** | Leave both originals alone, remove this item from the queue and continue. |
+| **Keep both** | Use the suggested name, such as `notes (2).txt`. For a folder this keeps the entire tree separate. |
+| **Replace file** | Review the two paths and confirm a second time. Only available when both items are regular files. |
+
+The app never merges folders during paste. Keep both and Replace require a free
+numbered name that fits the path limit. Replace temporarily renames the destination
+to that numbered name. For a copy, it verifies the new contents before removing
+the old file. A failed replacement attempts to restore the original. If the app
+reports a saved backup or loses power, check the destination for the numbered
+file before retrying. An interrupted folder transfer can leave a partial tree.
+These choices apply to paste operations. ZIP extraction has its own behavior.
 
 A transfer normally uses one worker thread for SD access while the main thread
 handles progress and GamePad input. If the thread cannot start, the transfer runs
@@ -221,8 +244,8 @@ docker run --rm -v "$PWD:/project" wiiu-shell-builder make -j4
 With the same toolchain and libromfs-wiiu already installed, run `make -j4`.
 It produces both RPX and WUHB files. Run `tests/run.sh` on Linux with a C compiler,
 AddressSanitizer, UndefinedBehaviorSanitizer, zlib development headers and Python 3.
-With SDL2 development headers and pkg-config, the suite also runs the worker
-and cancellation tests. You can specify host SDL2 flags in `TEST_SDL_FLAGS`.
+With SDL2 development headers and pkg-config, the suite also tests the transfer
+worker, cancellation and background free-space checks. You can specify host SDL2 flags in `TEST_SDL_FLAGS`.
 The offscreen layout test runs when pkg-config finds SDL2, SDL2_ttf, SDL2_image,
 SDL2_mixer and SDL2_gfx, or when you provide `TEST_LAYOUT_FLAGS` for the host.
 

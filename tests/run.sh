@@ -23,6 +23,11 @@ mkdir "$work/text"
 (cd "$work/text" && ../reader)
 mkdir "$work/files"
 (cd "$work/files" && ../transfers)
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+    -Iinclude tests/conflicts.c source/clipboard.c source/fs.c source/listing.c \
+    -Wl,--wrap=write,--wrap=rename,--wrap=remove -o "$work/conflicts"
+mkdir "$work/collisions"
+(cd "$work/collisions" && ../conflicts)
 # Use host SDL2 where available to exercise the worker and UI cancellation.
 if [ -z "${TEST_SDL_FLAGS:-}" ] && command -v pkg-config >/dev/null && pkg-config --exists sdl2; then
     TEST_SDL_FLAGS=$(pkg-config --cflags --libs sdl2)
@@ -33,6 +38,9 @@ if [ -n "${TEST_SDL_FLAGS:-}" ]; then
         source/fs.c source/listing.c -Wl,--wrap=rename $TEST_SDL_FLAGS -o "$work/worker"
     mkdir "$work/threaded"
     (cd "$work/threaded" && ../worker)
+    ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+        -Iinclude tests/storage.c source/storage.c -Wl,--wrap=statvfs $TEST_SDL_FLAGS -o "$work/storage"
+    "$work/storage"
 fi
 # Render text offscreen and check the actual pixels against the UI bounds.
 if [ -z "${TEST_LAYOUT_FLAGS:-}" ] && command -v pkg-config >/dev/null &&

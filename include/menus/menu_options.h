@@ -4,6 +4,8 @@
 
 void FileOptions_Shutdown(void);
 void FileOptions_ResetSelection(void);
+void FileOptions_SelectAll(bool clear);
+void FileOptions_ToggleSelection(void);
 void FileOptions_DisplayClipboard(void);
 bool FileOptions_HasClipboard(void);
 void FileOptions_Paste(void);

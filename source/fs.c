@@ -173,6 +173,30 @@ static int verifyFile(const char *src, const char *dst, uint32_t size, char *buf
     return error ? -1 : 0;
 }
 
+int FS_CopyVerifiedFile(const char *src, const char *dst, void *buffer, CopyProgress progress) {
+    struct stat before, after, output;
+    if (stat(src, &before))
+        return -1;
+    if (!S_ISREG(before.st_mode) || (uint64_t)before.st_size > UINT32_MAX) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (copyFile(src, dst, before.st_size, buffer, progress))
+        return -1;
+    int error = 0;
+    if (stat(src, &after) || stat(dst, &output))
+        error = errno;
+    else if (after.st_size != before.st_size || output.st_size != before.st_size)
+        error = EIO;
+    else if (before.st_size && verifyFile(src, dst, before.st_size, buffer, progress))
+        error = errno;
+    if (!error)
+        return 0;
+    remove(dst);
+    errno = error;
+    return -1;
+}
+
 static int finishMove(const MovePlan *plan, char *src, char *dst, void *buffer, CopyProgress progress) {
     size_t base = strlen(dst);
     for (Copied *item = plan->head; item; item = item->next) {

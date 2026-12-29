@@ -1,4 +1,5 @@
 #include <stdbool.h>
+#include <string.h>
 #include <unistd.h>
 #include <errno.h>
 #include <sys/stat.h>
@@ -16,14 +17,14 @@
 #include "progress_bar.h"
 #include "textures.h"
 #include "state.h"
+#include "storage.h"
 #include "transfer.h"
 #include "utils.h"
 
 static int delete_dialog_selection = 0, row = 0, column = 0;
 
-static int delete_width = 0, delete_height = 0;
-static int delete_confirm_width = 0, delete_confirm_height = 0;
-static int delete_cancel_width = 0, delete_cancel_height = 0;
+// Keep the touch targets disjoint, even when the console font changes.
+enum { DELETE_Y = 423, DELETE_H = 76, DELETE_W = 112, YES_X = 948, NO_X = 820 };
 
 static Clipboard clipboard;
 static char notice[512];
@@ -43,11 +44,79 @@ static void notify(const char *message, const char *detail) {
     noticeUntil = SDL_GetTicks() + 5500;
 }
 
+void FileOptions_ToggleSelection(void) {
+    File *file = Dirbrowse_GetFileIndex(browserView.selected);
+    char path[512];
+    if (!file || !Listing_MakePath(path, cwd, file->name))
+        return;
+
+    if (strcmp(cwd, multi_select_dir))
+        FileOptions_ResetSelection();
+    int index = Dirbrowse_SelectionIndex(file);
+    if (index >= 0) {
+        --multi_select_index;
+        memmove(multi_select_paths[index], multi_select_paths[multi_select_index], sizeof(multi_select_paths[0]));
+    } else if (multi_select_index < MAX_SELECTED) {
+        strcpy(multi_select_dir, cwd);
+        strcpy(multi_select_paths[multi_select_index++], path);
+    } else
+        notify("Selection limit reached (256 items)", NULL);
+}
+
+static int selectableCount(void) {
+    return listing.count - (listing.count && !strcmp(listing.items[0].name, ".."));
+}
+
+static int selectedCount(void) {
+    return !strcmp(multi_select_dir, cwd) ? multi_select_index : 0;
+}
+
+void FileOptions_SelectAll(bool clear) {
+    MENU_DEFAULT_STATE = MENU_STATE_HOME;
+    notice[0] = 0;
+    if (clear) {
+        FileOptions_ResetSelection();
+        return;
+    }
+    int count = selectableCount();
+    int start = listing.count - count;
+    if (!count) {
+        notify("This folder is empty", NULL);
+        return;
+    }
+    // Validate the batch before changing any existing marks.
+    int limit = SDL_min(count, MAX_SELECTED);
+    char path[512];
+    for (int i = 0; i < limit; ++i) {
+        if (!Listing_MakePath(path, cwd, listing.items[start + i].name)) {
+            notify("Cannot select all. A path is too long.", NULL);
+            return;
+        }
+    }
+    strcpy(multi_select_dir, cwd);
+    for (int i = 0; i < limit; ++i)
+        Listing_MakePath(multi_select_paths[i], cwd, listing.items[start + i].name);
+    multi_select_index = limit;
+    if (count > limit)
+        notify("First 256 only. Limit reached.", NULL);
+}
+
 void FileOptions_DisplayNotice(void) {
+    const char *space = Storage_Label();
+    int count = selectedCount();
+    int left = 24;
+    if (count) {
+        char label[48];
+        snprintf(label, sizeof(label), "%d selected", count);
+        SDL_DrawLabel(Roboto_small, left, 7, 192, WHITE, label, false);
+        left += 205;
+    }
     if (notice[0] && !SDL_TICKS_PASSED(SDL_GetTicks(), noticeUntil))
-        SDL_DrawLabel(Roboto_small, 24, 7, 900, WHITE, notice, false);
-    else
+        SDL_DrawLabel(Roboto_small, left, 7, 935 - left, WHITE, notice, false);
+    else {
         notice[0] = 0;
+        SDL_DrawLabel(Roboto_small, 650, 7, 285, WHITE, space, false);
+    }
 }
 
 bool FileOptions_HasClipboard(void) {
@@ -130,7 +199,7 @@ static void FileOptions_Rename(void) {
 
 static void HandleDelete(void) {
     int error = 0;
-    if (multi_select_index && !strcmp(multi_select_dir, cwd)) {
+    if (selectedCount()) {
         for (int i = 0; i < multi_select_index; ++i) {
             if (FS_RemoveTree(multi_select_paths[i])) {
                 error = errno ? errno : EIO;
@@ -153,76 +222,53 @@ static void HandleDelete(void) {
 }
 
 void Menu_ControlDeleteDialog(uint32_t input, TouchInfo touchInfo) {
-    if ((input & KEY_RIGHT) || (input & KEY_LSTICK_RIGHT) || (input & KEY_RSTICK_RIGHT))
-        delete_dialog_selection++;
-    else if ((input & KEY_LEFT) || (input & KEY_LSTICK_LEFT) || (input & KEY_RSTICK_LEFT))
-        delete_dialog_selection--;
-
-    Utils_SetMax(&delete_dialog_selection, 0, 1);
-    Utils_SetMin(&delete_dialog_selection, 1, 0);
-
+    if (input & (KEY_LEFT | KEY_RIGHT))
+        delete_dialog_selection = !delete_dialog_selection;
+    bool accept = input & KEY_A;
     if (input & KEY_B) {
-        delete_dialog_selection = 0;
         MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
-    } else if (input & KEY_A) {
+        return;
+    }
+    if (!input && (touchInfo.state == TouchStart ||
+                   (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone))) {
+        if (tapped_inside(touchInfo, YES_X, DELETE_Y, YES_X + DELETE_W - 1, DELETE_Y + DELETE_H - 1))
+            delete_dialog_selection = 0;
+        else if (tapped_inside(touchInfo, NO_X, DELETE_Y, NO_X + DELETE_W - 1, DELETE_Y + DELETE_H - 1))
+            delete_dialog_selection = 1;
+        else {
+            if (touchInfo.state == TouchEnded && tapped_outside(touchInfo, 200, 200, 1080, 520))
+                MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
+            return;
+        }
+        accept = touchInfo.state == TouchEnded;
+    }
+    if (accept) {
         if (delete_dialog_selection == 0)
             HandleDelete();
         else
-            MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
-
-        delete_dialog_selection = 0;
-    }
-
-    if (input)
-        return;
-    if (touchInfo.state == TouchStart) {
-        // Confirm Button
-        if (tapped_inside(touchInfo, 1010 - delete_confirm_width, (720 - delete_height) / 2 + 225, 1050 + delete_confirm_width, (720 - delete_height) / 2 + 265 + delete_confirm_height))
-            delete_dialog_selection = 0;
-        // Cancel Button
-        else if (tapped_inside(touchInfo, 895 - delete_confirm_width, (720 - delete_height) / 2 + 225, 935 + delete_confirm_width, (720 - delete_height) / 2 + 265 + delete_cancel_height))
-            delete_dialog_selection = 1;
-    } else if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
-        // Touched outside
-        if (tapped_outside(touchInfo, (1280 - delete_width) / 2, (720 - delete_height) / 2, (1280 + delete_width) / 2, (720 + delete_height) / 2))
-            MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
-        // Confirm Button
-        else if (tapped_inside(touchInfo, 1010 - delete_confirm_width, (720 - delete_height) / 2 + 225, 1050 + delete_confirm_width, (720 - delete_height) / 2 + 265 + delete_confirm_height))
-            HandleDelete();
-        // Cancel Button
-        else if (tapped_inside(touchInfo, 895 - delete_confirm_width, (720 - delete_height) / 2 + 225, 935 + delete_confirm_width, (720 - delete_height) / 2 + 265 + delete_cancel_height))
             MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
     }
 }
 
 void Menu_DisplayDeleteDialog(void) {
-    int text_width = 0;
-    text_width = FC_GetWidth(Roboto, "Do you want to continue?");
-
-    delete_confirm_width = FC_GetWidth(Roboto, "YES");
-    delete_confirm_height = FC_GetHeight(Roboto, "YES");
-
-    delete_cancel_width = FC_GetWidth(Roboto, "NO");
-    delete_cancel_height = FC_GetHeight(Roboto, "NO");
-
-    SDL_QueryTexture(dialog, NULL, NULL, &delete_width, &delete_height);
-
-    SDL_DrawImage(RENDERER, config_dark_theme ? dialog_dark : dialog, ((1280 - (delete_width)) / 2), ((720 - (delete_height)) / 2));
-    SDL_DrawText(RENDERER, Roboto, ((1280 - (delete_width)) / 2) + 80, ((720 - (delete_height)) / 2) + 45, config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR, "Confirm deletion");
-    SDL_DrawText(RENDERER, Roboto, ((1280 - (text_width)) / 2), ((720 - (delete_height)) / 2) + 130, config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, "Do you wish to continue?");
-
-    if (delete_dialog_selection == 0)
-        SDL_DrawRect(RENDERER, (1030 - (delete_confirm_width)) - 20, (((720 - (delete_height)) / 2) + 245) - 20, delete_confirm_width + 40, delete_confirm_height + 40, config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
-    else if (delete_dialog_selection == 1)
-        SDL_DrawRect(RENDERER, (915 - (delete_confirm_width)) - 20, (((720 - (delete_height)) / 2) + 245) - 20, delete_confirm_width + 40, delete_cancel_height + 40, config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
-
-    SDL_DrawText(RENDERER, Roboto, 1030 - (delete_confirm_width), ((720 - (delete_height)) / 2) + 245, config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR, "YES");
-    SDL_DrawText(RENDERER, Roboto, 910 - (delete_cancel_width), ((720 - (delete_height)) / 2) + 245, config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR, "NO");
+    char prompt[96];
+    int count = selectedCount() ? selectedCount() : 1;
+    snprintf(prompt, sizeof(prompt), "Permanently delete %d item%s?", count, count == 1 ? "" : "s");
+    SDL_Color accent = config_dark_theme ? TITLE_COLOUR_DARK : TITLE_COLOUR;
+    SDL_DrawImage(RENDERER, config_dark_theme ? dialog_dark : dialog, 200, 200);
+    SDL_DrawText(RENDERER, Roboto, 280, 245, accent, "Confirm deletion");
+    SDL_DrawText(RENDERER, Roboto, (1280 - FC_GetWidth(Roboto, "%s", prompt)) / 2, 330,
+                 config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, prompt);
+    SDL_DrawRect(RENDERER, delete_dialog_selection ? NO_X : YES_X, DELETE_Y, DELETE_W, DELETE_H,
+                 config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
+    int y = DELETE_Y + (DELETE_H - FC_GetLineHeight(Roboto)) / 2;
+    SDL_DrawText(RENDERER, Roboto, YES_X + (DELETE_W - FC_GetWidth(Roboto, "YES")) / 2, y, accent, "YES");
+    SDL_DrawText(RENDERER, Roboto, NO_X + (DELETE_W - FC_GetWidth(Roboto, "NO")) / 2, y, accent, "NO");
 }
 
 static void queueTransfer(bool move) {
     int error;
-    if (multi_select_index && !strcmp(multi_select_dir, cwd)) {
+    if (selectedCount()) {
         error = Clipboard_Set(&clipboard, multi_select_paths, multi_select_index, move);
     } else {
         File *file = Dirbrowse_GetFileIndex(browserView.selected);
@@ -252,37 +298,142 @@ static bool serviceTransfer(const char *action, const char *name, uint32_t offse
     return !(Input_KeysDown() & KEY_B);
 }
 
+// The worker has joined before we read the conflict or ask for a decision.
+static PasteChoice chooseConflict(const PasteConflict *conflict, const char *source, bool move) {
+    const PasteChoice choices[] = {PASTE_ASK, PASTE_SKIP, PASTE_KEEP_BOTH, PASTE_REPLACE};
+    const char *labels[] = {"Cancel", "Skip", "Keep both", "Replace file"};
+    const char *details[] = {"Stop here and keep unfinished items queued.",
+                             "Leave both originals in place and continue.",
+                             Utils_Basename(conflict->alternative),
+                             "Review before replacing the destination file."};
+    const int top = 218, height = 96;
+    int selected = 0;
+    bool confirm = false, redraw = true;
+    TouchInfo touch = {0};
+    while (AppRunning()) {
+        int rows = confirm ? 2 : conflict->replaceable ? 4 : conflict->alternative[0] ? 3 : 2;
+        if (redraw) {
+            SDL_Color text = config_dark_theme ? WHITE : BLACK;
+            SDL_Color muted = config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT;
+            SDL_ClearScreen(RENDERER, config_dark_theme ? BLACK_BG : WHITE);
+            SDL_DrawRect(RENDERER, 0, 0, 1280, 90, config_dark_theme ? MENU_BAR_DARK : MENU_BAR_LIGHT);
+            SDL_DrawLabel(Roboto_large, 80, 24, 1120, WHITE,
+                          confirm ? "Replace the existing file?" : "A name already exists", false);
+            SDL_DrawLabel(Roboto_small, 94, 112, 150, muted, move ? "Move from" : "Copy from", false);
+            SDL_DrawLabel(Roboto_small, 94, 160, 150, muted, "Destination", false);
+            SDL_DrawLabel(Roboto_small, 255, 112, 934, text, source, true);
+            SDL_DrawLabel(Roboto_small, 255, 160, 934, text, conflict->path, true);
+            for (int i = 0; i < rows; ++i) {
+                int y = top + i * height;
+                int action = confirm && i ? 3 : i;
+                if (i == selected)
+                    SDL_DrawRect(RENDERER, 80, y, 1120, height - 2,
+                                 config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
+                const char *detail = details[action];
+                if (confirm && i)
+                    detail = move ? "Move here and discard the previous file." :
+                                    "Discard the previous file after verifying the copy.";
+                SDL_DrawLabel(Roboto, 104, y + 30, 250, text, labels[action], false);
+                SDL_DrawLabel(Roboto_small, 365, y + 34, 806, muted, detail, action == 2);
+            }
+            SDL_DrawLabel(Roboto_small, 94, 651, 1090, muted, "Up / Down   Select       A   Choose       B   Cancel", false);
+            SDL_RenderPresent(RENDERER);
+            redraw = false;
+        }
+        Input_Update();
+        Touch_Process(&touch);
+        uint32_t input = Input_KeysDown();
+        if (input & KEY_B)
+            return PASTE_ASK;
+        if (input & (KEY_UP | KEY_DOWN)) {
+            selected = (selected + (input & KEY_UP ? rows - 1 : 1)) % rows;
+            redraw = true;
+        }
+        bool tap = touch.state == TouchEnded && touch.tapType != TapNone &&
+                   tapped_inside(touch, 80, top, 1199, top + rows * height - 1);
+        if (tap)
+            selected = (touch.firstTouch.py - top) / height;
+        if (tap || (input & KEY_A)) {
+            if (confirm)
+                return selected ? PASTE_REPLACE : PASTE_ASK;
+            if (choices[selected] != PASTE_REPLACE)
+                return choices[selected];
+            // Reset to Cancel. A second tap in the old row cannot confirm.
+            confirm = redraw = true;
+            selected = 0;
+        }
+        SDL_Delay(5);
+    }
+    return PASTE_ASK;
+}
+
 void FileOptions_Paste(void) {
     if (!FileOptions_HasClipboard())
         return;
 
-    char first[512];
-    bool move = clipboard.move;
+    char first[512] = {0};
+    bool move = clipboard.move, canceled = false;
     int start = clipboard.next;
     int count = clipboard.count - start;
-    bool valid = Listing_MakePath(first, cwd, Utils_Basename(clipboard.paths[start]));
-    int error = Transfer_Run(&clipboard, cwd, serviceTransfer);
-    if (!AppRunning())
-        return;
-    if (error) {
+    int skipped = 0, error = 0;
+    while (FileOptions_HasClipboard()) {
+        int before = clipboard.next;
+        char candidate[512] = {0};
+        if (clipboard.conflict.choice == PASTE_KEEP_BOTH)
+            strcpy(candidate, clipboard.conflict.alternative);
+        else
+            Listing_MakePath(candidate, cwd, Utils_Basename(clipboard.paths[before]));
+
+        error = Transfer_Run(&clipboard, cwd, serviceTransfer);
+        if (!AppRunning())
+            return;
+        if (!first[0] && (!error || clipboard.next > before))
+            strcpy(first, candidate);
+        if (error != EEXIST || !clipboard.conflict.path[0])
+            break;
+        PasteChoice choice = chooseConflict(&clipboard.conflict, clipboard.paths[clipboard.next], move);
+        if (choice == PASTE_ASK) {
+            clipboard.conflict = (PasteConflict){0};
+            canceled = true;
+            break;
+        }
+        if (choice == PASTE_SKIP) {
+            Clipboard_Skip(&clipboard);
+            ++skipped;
+            error = 0;
+        } else
+            clipboard.conflict.choice = choice;
+    }
+
+    int done = (error ? clipboard.next - start : count) - skipped;
+    if (done || (error && error != EALREADY && error != EINVAL && error != EEXIST))
+        refresh();
+    MENU_DEFAULT_STATE = MENU_STATE_HOME;
+    char summary[96];
+    if (canceled) {
+        snprintf(summary, sizeof(summary), "Paste canceled. %d pending.", clipboard.count - clipboard.next);
+        notify(summary, NULL);
+    } else if (error == PASTE_RESTORE_FAILED || error == PASTE_BACKUP_LEFT) {
+        notify(error == PASTE_RESTORE_FAILED ? "Paste failed. Original saved as" : "Pasted. Old file saved as",
+               Utils_Basename(clipboard.conflict.alternative));
+    } else if (error) {
         const char *why = error == EALREADY ? "Choose a different destination folder." :
                           error == EINVAL ? "Cannot paste a folder inside itself." : explain(error);
-        int done = clipboard.next - start;
-        if (done || (error != EALREADY && error != EINVAL && error != EEXIST))
-            refresh();
-        MENU_DEFAULT_STATE = MENU_STATE_HOME;
-        char message[96];
-        snprintf(message, sizeof(message), "Paste stopped (%d of %d done)", done, count);
-        notify(message, why);
-        return;
+        snprintf(summary, sizeof(summary), "Paste stopped (%d of %d done)", done, count);
+        notify(summary, why);
+    } else {
+        if (first[0])
+            Dirbrowse_Reveal(first);
+        if (skipped)
+            snprintf(summary, sizeof(summary), "%s %d   Skipped %d", move ? "Moved" : "Copied", done, skipped);
+        else
+            snprintf(summary, sizeof(summary), "%s %d item%s", move ? "Moved" : "Copied", done, done == 1 ? "" : "s");
+        notify(summary, NULL);
     }
-    refresh();
-    if (valid)
-        Dirbrowse_Reveal(first);
-    char summary[64];
-    snprintf(summary, sizeof(summary), "%s %d item%s", move ? "Moved" : "Copied", count, count == 1 ? "" : "s");
-    notify(summary, NULL);
-    row = column = 0;
+    if (!FileOptions_HasClipboard()) {
+        Clipboard_Clear(&clipboard);
+        row = column = 0;
+    }
 }
 
 static void activateOption(void) {
@@ -298,6 +449,7 @@ static void activateOption(void) {
                 notify("Select a file or folder to delete", NULL);
                 break;
             }
+            delete_dialog_selection = 1; // Default to No for permanent deletion.
             MENU_DEFAULT_STATE = MENU_STATE_DELETE_DIALOG;
             break;
         case 6: FileOptions_Paste(); break;
@@ -312,8 +464,15 @@ static void activateOption(void) {
 
 void Menu_ControlOptions(uint32_t input, TouchInfo touchInfo) {
     int rows = FileOptions_HasClipboard() ? 4 : 3;
+    int height = rows == 4 ? 94 : 102;
     if (input & (KEY_B | KEY_X)) {
         MENU_DEFAULT_STATE = MENU_STATE_HOME;
+        return;
+    }
+    bool footer = touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
+                  tapped_inside(touchInfo, 354, 568, 774, 635);
+    if ((input & (KEY_ZL | KEY_ZR)) || footer) {
+        FileOptions_SelectAll((input & KEY_ZR) || (footer && touchInfo.firstTouch.px >= 565));
         return;
     }
     if ((input & KEY_Y) || (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone &&
@@ -351,13 +510,13 @@ void Menu_ControlOptions(uint32_t input, TouchInfo touchInfo) {
     bool tap = touchInfo.state == TouchEnded && touchInfo.tapType != TapNone;
     if (touchInfo.state != TouchStart && !tap)
         return;
-    if (tapped_inside(touchInfo, 354, 188, 924, 187 + rows * 102)) {
+    if (tapped_inside(touchInfo, 354, 188, 924, 187 + rows * height)) {
         row = touchInfo.firstTouch.px >= 639;
-        column = (touchInfo.firstTouch.py - 188) / 102;
+        column = (touchInfo.firstTouch.py - 188) / height;
         if (tap)
             activateOption();
     } else if (tap && (tapped_outside(touchInfo, 350, 85, 930, 635) ||
-                       tapped_inside(touchInfo, 775, 589, 926, 635)))
+                       tapped_inside(touchInfo, 775, 568, 926, 635)))
         MENU_DEFAULT_STATE = MENU_STATE_HOME;
 }
 
@@ -365,6 +524,7 @@ void Menu_DisplayOptions(void) {
     static const char *labels[] = {"Properties", "New folder", "Rename", "Copy",
                                    "Move", "Delete", "Paste here", "Clear clipboard"};
     int rows = FileOptions_HasClipboard() ? 4 : 3;
+    int height = rows == 4 ? 94 : 102;
     if (column >= rows)
         column = 0;
     SDL_DrawImage(RENDERER, config_dark_theme ? options_dialog_dark : options_dialog, 350, 85);
@@ -374,10 +534,13 @@ void Menu_DisplayOptions(void) {
     if (file && strcmp(file->name, ".."))
         SDL_DrawLabel(Roboto, 615, 125, 295, accent,
                       file->isDir ? "Y   Bookmark folder" : "Y   Open as text", false);
-    SDL_DrawText(RENDERER, Roboto_small, 820, 598, accent, "CLOSE");
-    SDL_DrawRect(RENDERER, 354 + row * 284, 188 + column * 102, 284, 101,
+    SDL_DrawLabel(Roboto_small, 370, 592, 190, accent,
+                  selectableCount() > MAX_SELECTED ? "ZL   First 256" : "ZL   Select all", false);
+    SDL_DrawLabel(Roboto_small, 578, 592, 190, accent, "ZR   Clear marks", false);
+    SDL_DrawText(RENDERER, Roboto_small, 820, 592, accent, "CLOSE");
+    SDL_DrawRect(RENDERER, 354 + row * 284, 188 + column * height, 284, height - 1,
                  config_dark_theme ? SELECTOR_COLOUR_DARK : SELECTOR_COLOUR_LIGHT);
     for (int i = 0; i < 2 * rows; ++i)
-        SDL_DrawText(RENDERER, Roboto, 385 + (i % 2) * 287, 225 + (i / 2) * 102,
+        SDL_DrawText(RENDERER, Roboto, 385 + (i % 2) * 287, 188 + (height - FC_GetLineHeight(Roboto)) / 2 + (i / 2) * height,
                      i == 6 ? accent : config_dark_theme ? TEXT_MIN_COLOUR_DARK : TEXT_MIN_COLOUR_LIGHT, labels[i]);
 }
