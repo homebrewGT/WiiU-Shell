@@ -99,7 +99,8 @@ static void Menu_HandleMultiSelect(void) {
     }
 }
 
-static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
+static void Menu_ControlHome(uint32_t input, TouchInfo *gesture) {
+    const TouchInfo touchInfo = *gesture;
     static BrowserTap lastTap;
     // Cancel before any command can change the folder, selection or screen.
     if (input || touchInfo.tapType != TapShort || touchInfo.firstTouch.px <= 80 ||
@@ -148,8 +149,16 @@ static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
     if (input)
         return;
 
-    if (touchInfo.state == TouchMoving && touchInfo.tapType == TapNone &&
-        tapped_inside(touchInfo, 0, FILE_LIST_Y, 1280, 719)) {
+    if (touchInfo.state == TouchMoving && touchInfo.tapType == TapLong &&
+        touchInfo.firstTouch.px > 80 && touchInfo.firstTouch.py >= FILE_LIST_Y) {
+        int index = BrowserView_HitTest(browserView, touchInfo.firstTouch.py, listing.count);
+        if (index >= 0 && strcmp(listing.items[index].name, "..")) {
+            BrowserView_Select(&browserView, index, listing.count);
+            Touch_Consume(gesture);
+            MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
+        }
+    } else if (touchInfo.state == TouchMoving && touchInfo.tapType == TapNone &&
+               tapped_inside(touchInfo, 0, FILE_LIST_Y, 1280, 719)) {
         int pixels = (int)touchInfo.firstTouch.py - (int)touchInfo.prevTouch.py;
         browserView = BrowserView_Drag(dragStart, pixels, listing.count);
     } else if (touchInfo.state == TouchEnded && touchInfo.tapType != TapNone) {
@@ -167,10 +176,7 @@ static void Menu_ControlHome(uint32_t input, TouchInfo touchInfo) {
 
             if (touchInfo.firstTouch.px <= 80) {
                 Menu_HandleMultiSelect();
-            } else if (touchInfo.tapType == TapLong) {
-                if (strcmp(listing.items[index].name, ".."))
-                    MENU_DEFAULT_STATE = MENU_STATE_OPTIONS;
-            } else if (BrowserView_DoubleTap(&lastTap, index, SDL_GetTicks())) {
+            } else if (touchInfo.tapType == TapShort && BrowserView_DoubleTap(&lastTap, index, SDL_GetTicks())) {
                 Dirbrowse_OpenFile();
             }
         }
@@ -199,7 +205,7 @@ void Menu_Main(void) {
 
         if (input || touchInfo.state != TouchNone) {
             switch (MENU_DEFAULT_STATE) {
-                case MENU_STATE_HOME: Menu_ControlHome(input, touchInfo); break;
+                case MENU_STATE_HOME: Menu_ControlHome(input, &touchInfo); break;
                 case MENU_STATE_OPTIONS: Menu_ControlOptions(input, touchInfo); break;
                 case MENU_STATE_DELETE_DIALOG: Menu_ControlDeleteDialog(input, touchInfo); break;
                 case MENU_STATE_MENUBAR: Menu_ControlMenuBar(input, touchInfo); break;

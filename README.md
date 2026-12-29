@@ -1,6 +1,6 @@
 # Wii U Shell Enhanced
 
-**Version 1.2.0-test2** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**Version 1.2.0-test3** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
 
 Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
 Use the GamePad to browse your SD card, search folders, copy or move files
@@ -27,13 +27,17 @@ The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
 
-## Touch navigation in 1.2.0-test2
+## Touch navigation in 1.2.0-test3
 
 Tap a file or folder once to highlight it without scrolling. Tap the same
 row twice within 400 ms to open it, even when it is already highlighted.
 This also applies to **Parent folder**. A drag, checkbox tap, long press or
 button press cancels the first tap. Checkboxes and toolbar buttons still
-work with one tap. Hold a file or folder to open Actions.
+work with one tap.
+
+Hold the name or icon of a file or folder for 600 ms to see **Actions**
+while your finger is still down. Lift your finger, then tap an action.
+Moving your finger to scroll before the hold completes cancels the gesture.
 
 ## New in 1.2.0-test
 
