@@ -1,19 +1,36 @@
 # Wii U Shell Enhanced
 
-**Version 1.6.0-test2** · [Previous release 1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0) · [GNU GPL v3](LICENSE)
+**[Version 1.6.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.6.0)** · [Download for Aroma](https://github.com/homebrewGT/WiiU-Shell/releases/download/v1.6.0/WiiU-Shell-Enhanced-1.6.0-Aroma.zip) · [Download for Homebrew Launcher](https://github.com/homebrewGT/WiiU-Shell/releases/download/v1.6.0/WiiU-Shell-Enhanced-1.6.0-RPX.zip) · [GNU GPL v3](LICENSE)
 
-Wii U Shell Enhanced is a community edition of the WiiU-Shell file manager.
-Use the GamePad to browse your SD card, search folders, copy or move files
-and edit text or source files.
+Manage your SD card directly from the Wii U GamePad. Browse two folders side by side, copy a directory tree, edit a configuration file or find out which files are taking up space.
 
 This unofficial edition builds on **Joel16**’s [NX-Shell](https://github.com/joel16/NX-Shell),
 the Wii U port by **rw-r-r-0644**, and **Xpl0itU**’s
 [WiiU-Shell](https://github.com/Xpl0itU/WiiU-Shell/tree/ead53a866c2064575a769b688affc0bb34f2209a).
 See [developers and credits](#developers-and-credits) for the other contributors.
 
+## Highlights in 1.6.0
+
+This release brings together the changes since [v1.1.0](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.1.0). See the [version history](CHANGELOG.md) for individual builds.
+
+| [Dual-panel navigation](#dual-panel-navigation) | [Text editor](#editing-text) |
+| --- | --- |
+| [![Two folders open side by side](docs/1.6/Panels.png)](docs/1.6/Panels.png) | [![Source file with numbered lines and a cursor](docs/1.6/Editor.png)](docs/1.6/Editor.png) |
+| Press **L** to split the browser. Copy or Move switches to the other panel. Check the highlighted path and press **R** to paste. | Open a file in the reader and press **A** to edit. Save with **+**. The editor verifies the new file and keeps a backup of the original. |
+| **[Storage analyzer](#storage-analyzer)** | **[Actions and touch controls](#search-properties-and-actions)** |
+| [![Folder sizes and percentage bars](docs/1.6/Analyzer.png)](docs/1.6/Analyzer.png) | [![Actions menu with labeled shortcuts](docs/1.6/Actions.png)](docs/1.6/Actions.png) |
+| Rank folders, see the 50 largest files and reuse the last analysis. Press **X** to rescan and compare totals. | Tap once to highlight, double-tap to open, or hold for Actions. Your place in the list stays visible. |
+
+*Interface previews rendered with sample files. Fonts may differ on the console.*
+
+- **[Safer transfers](#copy-and-move).** Mark up to 256 items. Check free space, follow progress and resolve conflicts with Skip, Keep both or Replace file. Use Apply to all for repeated conflicts.
+- **[Faster navigation](#folder-bookmarks).** Save up to 32 folders, return to the same scroll position and jump to bookmarks while a transfer is queued.
+- **[Expanded reader](#reading-text).** Search within source files, XML, JSON, logs and other text formats. Choose from seven sizes between 16 and 48 pt.
+- **[GamePad guide](docs/1.6/Guide.png).** The guide appears on first launch. Open it again under **Minus → Settings → GamePad controls**. Matching button icons appear throughout the app.
+
 ## Install or update
 
-Choose the Aroma or RPX test package for your loader.
+Choose the **Aroma ZIP** for Aroma or the **RPX ZIP** for an RPX-compatible Homebrew Launcher from the [release assets](https://github.com/homebrewGT/WiiU-Shell/releases/tag/v1.6.0).
 Back up your existing build and important files. Extract **one** package at
 the root of your SD card. For a manual installation, use the following paths.
 
@@ -27,99 +44,12 @@ The executable names and data directory stay unchanged, so you can keep
 `sd:/wiiu/WiiU-Shell/config.cfg` and `lastdir.txt`. Open **Minus → Settings →
 About** to check the version, developers and license.
 
-## New in 1.6.0-test2
-
-- Split and Single now share the same toolbar background as Search in both themes. The touch targets and **L** shortcut are unchanged.
-
-## New in 1.6.0-test
-
-- The [storage analyzer](#storage-analyzer) saves the last complete analysis. It checks the index before reusing results. Press **X** for a full rescan and a comparison with the previous file count and size.
-- **Actions** now shows the item name or marked count, a two-column grid with icons and descriptions, a distinct Delete action and a fixed footer. Copy, Move and the separate delete confirmation keep their previous behavior.
-- The first launch shows a two-page GamePad guide. Use **A** for Next or Done, **L** for Previous and **B** to close early. Reopen it under **Minus → Settings → GamePad controls**. The app stores the dismissal in the existing configuration file.
-- Original GamePad-style button graphics identify shortcuts throughout the browser, Actions, dialogs, transfer progress, search, bookmarks, analyzer, settings, image viewer, audio player, text reader and editor. The [vector artwork](assets/controls.svg) and [runtime sprite sheet](romfs/res/drawable/controls.png) are included in the source.
-
-## New in 1.5.0-test
-
-- Press **L** to [browse two folders side by side](#dual-panel-navigation). Copy and Move switch focus to the other panel. Check the destination and press **R** to paste.
-- Open text in the reader and press **A** to [edit it](#editing-text). Create a file with **X → +** in the browser. The editor has numbered lines, a fixed-width font, undo and redo, and verified saves with backups.
-- C and C++ source and header files now open directly in the reader, alongside XML, JSON, logs and other text formats.
-
-## New in 1.4.0-test2
-
-- The Minus menu and toolbar Search button share a set of rounded outline icons. Both themes use the same spacing and alignment. Bookmarks now has a ribbon icon.
-- Menu order, shortcuts and touch targets are unchanged.
-
-## New in 1.4.0-test
-
-- See the amount copied, percentage, average speed and estimated time remaining during longer transfers.
-- Check SD free space before copying. A low-space warning shows how much space the copy needs and how much is available.
-- Use **Y** or tap **Apply to all** to resolve repeated name conflicts in a single paste.
-- Open **Storage analyzer** from the sidebar to rank files and folders by size and find the 50 largest files in the current tree. Version 1.6 adds a persistent index.
-
-## New in 1.3.0-test2
-
-- The status bar shows the number of files and folders in the current directory, excluding **Parent folder**. After you mark items, it shows both counts, such as **100 of 120 selected**. The limit remains 256 per batch.
-- SD space now includes the total card capacity when the Wii U reports it. The background check still shows free space if the capacity is unavailable.
-- Paste into the same folder to duplicate a file or a whole folder with **Keep both (copy)**. You can also skip the item or cancel and choose a different destination.
-
-## New in 1.3.0-test
-
-- Press **ZL** to mark the contents of the current folder and **ZR** to clear the marks. Both commands are also available by touch at the bottom of **Actions**. The status bar shows how many items are marked.
-- The browser skips **Parent folder**. In folders with over 256 items, **First 256** selects the first 256 in the current sort order. Clearing marks leaves the clipboard intact.
-- Check SD free space in the status bar between notifications. The app checks in the background at startup, after file operations and when opening the sidebar. If the system cannot report free space, the label says **SD space unavailable**.
-- Resolve [copy and move conflicts](#copy-and-move) one item at a time. The prompt shows the source and destination paths.
-- The delete prompt shows how many items will be deleted, defaults to **No** and has separate touch targets for **Yes** and **No**.
-
-## New in 1.2.0-test5
-
-- Highlight a folder and use **Actions → Bookmark folder** to save it without entering it. The sidebar still lists your bookmarks.
-- Choose from seven reader sizes, from 16 to 48 pt. Your previous text size carries over. The reader loads the extra sizes on demand.
-
-## New in 1.2.0-test4
-
-- Save up to 32 [folder bookmarks](#folder-bookmarks) and jump between them with a copy or move queued.
-- Choose small, medium or large text while [reading a file](#reading-text). The app remembers your choice.
-
-## Touch navigation in 1.2.0-test3
-
-Tap a file or folder once to highlight it without scrolling. Tap the same
-row twice within 400 ms to open it, even when it is already highlighted.
-This also applies to **Parent folder**. A drag, checkbox tap, long press or
-button press cancels the first tap. Checkboxes and toolbar buttons still
-work with one tap.
-
-Hold the name or icon of a file or folder for 600 ms to see **Actions**
-while your finger is still down. Lift your finger, then tap an action.
-Moving your finger to scroll before the hold completes cancels the gesture.
-
-## New in 1.2.0-test
-
-- Return with **B** or **Parent folder** to restore the folder highlight and scroll position at each level. After a sort change the browser finds the child folder by name.
-- Open XML, JSON, LOG, INI, CONF, Markdown, YAML and CSV files in the text reader. For unfamiliar extensions, use **X → Open as text**.
-- Search inside a file using the GamePad keyboard. Step through matches, including matches across wrapped rows, and cancel lengthy searches.
-
-## Touch selection in 1.1.1-test
-
-Tapping a checkbox or holding a visible row to open Actions keeps that row
-in place. Dragging starts from the current scroll position. Moving the
-highlight with Up or Down only scrolls when it reaches the edge of the list.
-
-## What changed in 1.1.0
-
-| Area | Changes |
-| --- | --- |
-| Browsing | Read each Wii U directory entry’s metadata during enumeration. Reuse the listing for sorting, selection and media navigation. Slow reads show progress and support cancellation. |
-| Startup and input | Draw the first screen immediately, repeat held scrolling, poll input while idle and avoid redrawing unchanged screens every frame. Load player graphics on demand. |
-| Keyboard | Search, Rename and New folder use the native Wii U software keyboard with UTF-8 input and cancellation. |
-| Search and Properties | Search recursively, reveal results in context, count files and folders, and show 64-bit totals, dates, permissions and full paths. |
-| File operations | Keep the clipboard across folder changes. Run transfers on a worker thread, report progress and errors, retry unfinished items and verify fallback moves before removing originals. |
-| Layout | Fit labels to measured text widths, wrap names and paths, and reserve room for file sizes and header buttons. |
-| Text and media | Read large text files on demand, follow the current sort order in the gallery and player, and reuse the browser’s file list. |
-| ZIP archives | Extract in chunks, validate entry paths and keep the browser’s working directory unchanged. |
-| Preferences and exit | Validate saved settings, restore the last available folder and add an Exit action for Aroma and Homebrew Launcher. |
-| Build and testing | Produce WUHB and RPX from the same build, include launcher metadata and provide Linux regression tests for browsing, transfers, layout, reading and ZIP extraction. |
-
 ## GamePad controls
+
+Tap the same row twice within 400 ms to open it. Hold a name or icon for
+600 ms to bring up Actions, then lift your finger and choose an action.
+Dragging before the hold completes scrolls the list. Checkboxes and toolbar
+buttons respond to a single tap.
 
 | Action | Controls |
 | --- | --- |
@@ -142,7 +72,7 @@ highlight with Up or Down only scrolls when it reaches the edge of the list.
 
 **Settings** offers dark mode, name sorting in either direction, and size
 sorting with the largest or smallest files first. Folders stay ahead of files.
-The app calculates folder totals only when requested in Properties. A normal
+Use Properties for an individual folder total or Storage analyzer to compare folders. A normal
 exit saves the last folder and returns to the Wii U Menu on Aroma or to
 Homebrew Launcher when launched there.
 
